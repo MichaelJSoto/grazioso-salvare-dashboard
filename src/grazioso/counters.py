@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.4.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -13,7 +13,8 @@ Intent:
 Decision:
     find_one_and_update with $inc on a counters document is a single atomic operation on the
     server: however many writers call it at once, each gets a different number. upsert creates
-    the counter on first use. The unique index on animals.rec_num is the second guard: even a
+    the counter on first use. The unique index on animals.rec_num, created with the other
+    indexes in grazioso.indexes under the name UNIQUE_INDEX, is the second guard: even a
     program that bypasses the counter cannot save a number that is already taken. Numbers are not
     reused after a delete, which is what staff expect of a record number.
 """
@@ -46,8 +47,3 @@ def raise_floor(database: Database, highest: int) -> None:
     counter hand out a number that was already used.
     """
     database[COLLECTION].update_one({"_id": ANIMALS_KEY}, {"$max": {"seq": int(highest)}}, upsert=True)
-
-
-def ensure_unique_index(database: Database) -> None:
-    """Creates the unique index on animals.rec_num if it is missing; needs the owner's dbAdmin role."""
-    database["animals"].create_index("rec_num", unique=True, name=UNIQUE_INDEX)

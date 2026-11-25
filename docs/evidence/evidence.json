@@ -1,0 +1,256 @@
+{
+  "import": {
+    "rows_read": 10000,
+    "inserted": 9999,
+    "rejected": [
+      {
+        "line": 8056,
+        "animal_id": "A749253",
+        "reason": "refused by the database: age_upon_outcome_in_weeks failed minimum (value -7.04); date_of_birth is after the outcome datetime"
+      }
+    ]
+  },
+  "queries": {
+    "water": {
+      "label": "Water Rescue",
+      "cs340_regex_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 25,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 8
+      },
+      "tokens_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 25,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 7
+      },
+      "ms_cs340_regex_no_index": 8.0,
+      "cs340_regex_breed_index": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "probe_breed"
+        ],
+        "returned": 923,
+        "keys_examined": 9999,
+        "docs_examined": 923,
+        "millis": 17
+      },
+      "tokens_indexed": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "rescue_filter"
+        ],
+        "returned": 25,
+        "keys_examined": 29,
+        "docs_examined": 25,
+        "millis": 1
+      },
+      "ms_tokens_indexed": 0.96,
+      "same_animals": true
+    },
+    "mountain": {
+      "label": "Mountain or Wilderness Rescue",
+      "cs340_regex_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 19,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 8
+      },
+      "tokens_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 19,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 9
+      },
+      "ms_cs340_regex_no_index": 5.93,
+      "cs340_regex_breed_index": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "probe_breed"
+        ],
+        "returned": 503,
+        "keys_examined": 9999,
+        "docs_examined": 503,
+        "millis": 14
+      },
+      "tokens_indexed": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "rescue_filter"
+        ],
+        "returned": 19,
+        "keys_examined": 26,
+        "docs_examined": 19,
+        "millis": 0
+      },
+      "ms_tokens_indexed": 1.23,
+      "same_animals": true
+    },
+    "disaster": {
+      "label": "Disaster or Individual Tracking",
+      "cs340_regex_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 32,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 5
+      },
+      "tokens_no_index": {
+        "stages": [
+          "COLLSCAN"
+        ],
+        "indexes": [],
+        "returned": 32,
+        "keys_examined": 0,
+        "docs_examined": 9999,
+        "millis": 6
+      },
+      "ms_cs340_regex_no_index": 5.67,
+      "cs340_regex_breed_index": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "probe_breed"
+        ],
+        "returned": 488,
+        "keys_examined": 9999,
+        "docs_examined": 488,
+        "millis": 15
+      },
+      "tokens_indexed": {
+        "stages": [
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "rescue_filter"
+        ],
+        "returned": 32,
+        "keys_examined": 39,
+        "docs_examined": 32,
+        "millis": 0
+      },
+      "ms_tokens_indexed": 1.87,
+      "same_animals": true
+    }
+  },
+  "write_cost": {
+    "import_ms_no_secondary_indexes": 428.8,
+    "import_ms_with_indexes": 719.3,
+    "index_bytes": {
+      "_id_": 114688,
+      "rescue_filter": 225280,
+      "rec_num_unique": 102400,
+      "animal_id": 135168
+    },
+    "indexes": [
+      "animal_id",
+      "rec_num_unique",
+      "rescue_filter"
+    ]
+  },
+  "paging": {
+    "cs340_startup_records": 9999,
+    "cs340_startup_json_bytes": 4852642,
+    "page_records": 10,
+    "page_json_bytes": 1840
+  },
+  "aggregation": {
+    "reset": {
+      "records": 9999,
+      "client_side_bytes": 3991094,
+      "server_side_bytes": 548,
+      "ms_client_side": 247.18,
+      "ms_server_side": 6.74
+    },
+    "water": {
+      "records": 25,
+      "client_side_bytes": 10399,
+      "server_side_bytes": 601,
+      "ms_client_side": 1.47,
+      "ms_server_side": 1.93
+    },
+    "mountain": {
+      "records": 19,
+      "client_side_bytes": 7570,
+      "server_side_bytes": 559,
+      "ms_client_side": 1.1,
+      "ms_server_side": 1.83
+    },
+    "disaster": {
+      "records": 32,
+      "client_side_bytes": 12778,
+      "server_side_bytes": 552,
+      "ms_client_side": 1.47,
+      "ms_server_side": 1.84
+    }
+  },
+  "outage_new": {
+    "raised": "DataAccessError",
+    "seconds": 3.07
+  },
+  "server_version": "9.0.2",
+  "measured_at": "2026-11-25",
+  "version": "2.4.0",
+  "python": "3.12.10",
+  "pymongo": "4.20.1",
+  "machine": "Windows 11, AMD64",
+  "runs": 21,
+  "reference": {
+    "uri_cs340": {
+      "@": "InvalidURI: Username and password must be escaped according to RFC 3986, use urllib",
+      ":": "InvalidURI: Username and password must be escaped according to RFC 3986, use urllib",
+      "/": "ValueError: Port contains non-digit characters",
+      "?": "InvalidURI: MongoDB URI options are key=value pairs"
+    },
+    "where_injection": {
+      "filter": "{\"$where\": \"sleep(1) || true\"}",
+      "seconds": 148.8,
+      "records_returned": 10000
+    },
+    "race": {
+      "threads": 8,
+      "records_created": 200,
+      "distinct_numbers": 66,
+      "numbers_used_more_than_once": 57
+    },
+    "outage_cs340": {
+      "returned": "list of 0",
+      "seconds": 30.5
+    }
+  }
+}
