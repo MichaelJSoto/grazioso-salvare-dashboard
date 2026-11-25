@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.0
+Version: 2.5.2
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -16,7 +16,8 @@ Decision:
     animals match", or "database unavailable". CS 340 showed the same empty table for all three
     (finding D5). Paging, sorting and filtering happen on the server (finding D1): the grid asks
     for rows startRow to endRow, and the browser receives that block of the fields the page shows
-    plus the coordinates the map needs, never the collection.
+    plus the coordinates the map needs, never the collection. A database failure is worded with
+    fixed text chosen by its type, never with the error's own message (version 2.5.2, CWE-209).
 
     The grid shows the seven fields staff compare when choosing a dog, the dog's own details
     first; color and the record number move to the selected-animal panel and the download. The
@@ -31,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from grazioso.errors import DataAccessError, InvalidQueryError
+from grazioso.errors import DataAccessError, InvalidQueryError, PermissionDeniedError, QueryTimeoutError
 from grazioso.export import MAX_ROWS, to_csv
 from grazioso.fields import FIELDS
 from grazioso.filters import combine, parse_filter_model
@@ -111,6 +112,22 @@ class SummaryView:
     animals: int = 0
     outcomes: list[dict[str, Any]] = field(default_factory=list)
     status: Status | None = None
+
+
+def failure_status(exc: DataAccessError) -> Status:
+    """Words a database failure for staff with fixed text chosen by its type.
+
+    The exception's own message is never shown: before version 2.5.2 the status line printed it,
+    and for some server errors it carried MongoDB's own text, which can name databases,
+    collections and query details (CWE-209). The details stay in the log.
+    """
+    if isinstance(exc, QueryTimeoutError):
+        return Status("The search took too long and was stopped. Try a narrower filter.", "warning")
+    if isinstance(exc, PermissionDeniedError):
+        return Status(
+            "Database unavailable: the dashboard's account was refused. Tell the administrator.", "error"
+        )
+    return Status("Database unavailable. Try again in a minute; the dashboard reconnects by itself.", "error")
 
 
 def noun(rescue: str, count: int) -> str:
@@ -322,7 +339,7 @@ def table_view(
     except InvalidQueryError as exc:
         return TableView([], 0, Status(f"That column filter can't be used: {exc}", "warning"))
     except DataAccessError as exc:
-        return TableView([], 0, Status(f"Database unavailable. {exc}", "error"))
+        return TableView([], 0, failure_status(exc))
     if total == 0:
         status = empty_status(rescue, filter_model)
     else:

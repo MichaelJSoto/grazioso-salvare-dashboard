@@ -98,6 +98,9 @@ error and return an empty value: that is how an outage looked like "no matches" 
   come from the environment through `grazioso.config.load_settings()`.
 - Every connection string is built by `grazioso.config.build_uri()`, which percent-encodes the
   user name and password.
+- Text from the database is never placed into HTML or into Plotly labels without escaping, and an
+  error shown to a person is fixed wording, never the server's own message.
+- The dashboard answers only the host names in `grazioso.app.allowed_hosts()`.
 - Log messages never include a password or a full URI. `grazioso.logs.RedactSecrets` masks them as
   a second line of defense, not as permission to log them.
 - A new or upgraded dependency is pinned to an exact version in `requirements.txt` and must pass
