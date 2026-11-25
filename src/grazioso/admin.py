@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -22,6 +22,7 @@ Decision:
 Usage:
     python -m grazioso.admin bootstrap     # once, on a new server
     python -m grazioso.admin setup         # create or rotate the application accounts
+    python -m grazioso.admin reset         # empty animals and counters before a fresh import
     python -m grazioso.admin stop          # shut the server down cleanly
 """
 
@@ -41,7 +42,7 @@ from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import AutoReconnect, ConnectionFailure, OperationFailure, PyMongoError
 
-from grazioso import audit
+from grazioso import audit, counters, schema
 from grazioso.config import DEFAULT_ENV_FILE, PREFIX, connect, load_env_file, load_settings
 from grazioso.errors import ConfigError, GraziosoError
 from grazioso.logs import configure_logging, register_secret
@@ -132,16 +133,18 @@ def role_privileges(database: str) -> dict[str, list[dict]]:
 
     Built-in roles such as read or readWrite cover every collection in a database, so a reader
     could also read the audit log. Custom roles name the collection and the actions, and nothing
-    else: shelterReader can only find animals; shelterWriter can find and change animals and
-    append to the audit log, but cannot read, edit or delete an audit entry; auditReader, given
-    to the owner, can only read the audit log.
+    else: shelterReader can only find animals; shelterWriter can find and change animals, take
+    the next record number from the counter, and append to the audit log, but cannot read, edit
+    or delete an audit entry; auditReader, given to the owner, can only read the audit log.
     """
     animals = {"db": database, "collection": "animals"}
     audit_log = {"db": database, "collection": audit.COLLECTION}
+    counter = {"db": database, "collection": counters.COLLECTION}
     return {
         "shelterReader": [{"resource": animals, "actions": ["find"]}],
         "shelterWriter": [
             {"resource": animals, "actions": ["find", "insert", "update", "remove"]},
+            {"resource": counter, "actions": ["find", "insert", "update"]},
             {"resource": audit_log, "actions": ["insert"]},
         ],
         "auditReader": [{"resource": audit_log, "actions": ["find"]}],
@@ -193,8 +196,25 @@ def ensure_collection(db: Database, name: str, validator: dict | None = None) ->
         db.command("collMod", name, **options)
 
 
+def prepare_database(client: MongoClient, database: str) -> None:
+    """Creates the collections with their validators, the unique rec_num index and the custom roles.
+
+    Safe to rerun: each step creates what is missing and refreshes what exists. The animals
+    validator (version 2.3.0, finding D7) is attached with validationLevel "strict", so it also
+    checks updates to records that were saved before it existed.
+    """
+    db = client[database]
+    ensure_collection(db, "animals", schema.animals_validator())
+    ensure_collection(db, counters.COLLECTION)
+    ensure_collection(db, audit.COLLECTION, audit.VALIDATOR)
+    counters.ensure_unique_index(db)
+    for role, privileges in role_privileges(database).items():
+        upsert_role(db, role, privileges)
+    client.admin.command("grantRolesToUser", OWNER_USER, roles=[{"role": "auditReader", "db": database}])
+
+
 def provision(client: MongoClient, database: str) -> dict[str, tuple[str, str]]:
-    """Creates the collections, roles and application accounts in `database`; returns their logins.
+    """Prepares `database` and creates or rotates the application accounts; returns their logins.
 
     The single readWrite account of version 2.0.0 (the same access CS 340's aacuser had) is
     replaced by two accounts that can do only their own job (finding D11): the dashboard's
@@ -202,11 +222,7 @@ def provision(client: MongoClient, database: str) -> dict[str, tuple[str, str]]:
     the audit log. The owner is granted auditReader so an administrator can review the log.
     """
     db = client[database]
-    ensure_collection(db, "animals")
-    ensure_collection(db, audit.COLLECTION, audit.VALIDATOR)
-    for role, privileges in role_privileges(database).items():
-        upsert_role(db, role, privileges)
-    client.admin.command("grantRolesToUser", OWNER_USER, roles=[{"role": "auditReader", "db": database}])
+    prepare_database(client, database)
     with contextlib.suppress(OperationFailure):  # the 2.0.0 account may not exist
         db.command("dropUser", LEGACY_APP_USER)
     accounts = {
@@ -216,6 +232,19 @@ def provision(client: MongoClient, database: str) -> dict[str, tuple[str, str]]:
     upsert_user(db, WRITER_USER, accounts["writer"][1], [{"role": "shelterWriter", "db": database}])
     upsert_user(db, DASHBOARD_USER, accounts["dashboard"][1], [{"role": "shelterReader", "db": database}])
     return accounts
+
+
+def reset_data(client: MongoClient, database: str) -> None:
+    """Drops the animals and counters collections and prepares them again, keeping the audit log.
+
+    Emptying the collection is an owner's job (dropCollection comes with dbAdmin); the writer
+    account cannot do it, so a bug in the import tool can never wipe the data. The audit log is
+    kept, because a reset is exactly the kind of event it exists to outlive.
+    """
+    db = client[database]
+    db.drop_collection("animals")
+    db.drop_collection(counters.COLLECTION)
+    prepare_database(client, database)
 
 
 def teardown(client: MongoClient, database: str) -> None:
@@ -327,6 +356,16 @@ def setup(env_file: Path) -> None:
     )
 
 
+def reset(env_file: Path) -> None:
+    """Empties animals and counters in the shelter database with the owner account."""
+    owner = load_settings("owner")
+    with connect(owner) as client:
+        reset_data(client, owner.database)
+    LOG.info(
+        "emptied animals and counters in %s; run `python -m grazioso.seed` to import again", owner.database
+    )
+
+
 def stop() -> None:
     """Asks the server to shut down cleanly, which flushes its journal, using the owner account."""
     # The server closes the connection as it stops, which the driver reports as AutoReconnect;
@@ -339,7 +378,7 @@ def stop() -> None:
 def main(argv: list[str] | None = None) -> int:
     """Runs one administration command and returns the process exit code."""
     parser = argparse.ArgumentParser(prog="python -m grazioso.admin", description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["bootstrap", "setup", "stop", "wait"])
+    parser.add_argument("command", choices=["bootstrap", "setup", "reset", "stop", "wait"])
     parser.add_argument(
         "--env-file", type=Path, default=Path(os.environ.get(f"{PREFIX}ENV_FILE", DEFAULT_ENV_FILE))
     )
@@ -352,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap(args.env_file)
         elif args.command == "setup":
             setup(args.env_file)
+        elif args.command == "reset":
+            reset(args.env_file)
         elif args.command == "stop":
             stop()
         else:

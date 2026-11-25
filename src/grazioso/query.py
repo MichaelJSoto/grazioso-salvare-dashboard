@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.2.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from grazioso.errors import InvalidQueryError
-from grazioso.fields import FIELDS, STRING, accepts
+from grazioso.fields import FIELDS, STRING, accepts, breed_tokens
 
 OPERATORS = frozenset({"$eq", "$ne", "$in", "$gt", "$gte", "$lt", "$lte"})
 MAX_CONDITIONS = 12
@@ -170,11 +170,25 @@ def build_update(changes: object) -> dict[str, dict[str, Any]]:
             if operator == "$unset" and not spec.optional:
                 raise InvalidQueryError(f"{name} is required and cannot be removed.")
             update.setdefault(operator, {})[name] = "" if operator == "$unset" else _value(name, value)
+    # A new breed means new breed parts; deriving them here keeps the indexed field in step.
+    if "breed" in update.get("$set", {}):
+        update["$set"]["breed_tokens"] = breed_tokens(update["$set"]["breed"])
     return update
 
 
 def check_document(document: object) -> dict[str, Any]:
-    """Checks a new record: every key a known field, every value of that field's type."""
+    """Checks a new record: every key a known field, every value of that field's type.
+
+    breed_tokens is derived from breed here rather than accepted from the caller, so the indexed
+    field always agrees with the breed it came from.
+    """
     if not isinstance(document, dict) or not document:
         raise InvalidQueryError("A new record must be a non-empty dictionary.")
-    return {_field(name): _value(name, value) for name, value in document.items()}
+    checked: dict[str, Any] = {}
+    for name, value in document.items():
+        if _field(name) == "breed_tokens":
+            raise InvalidQueryError("breed_tokens is derived from breed and cannot be set directly.")
+        checked[name] = _value(name, value)
+    if "breed" in checked:
+        checked["breed_tokens"] = breed_tokens(checked["breed"])
+    return checked

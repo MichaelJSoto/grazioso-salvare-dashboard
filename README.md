@@ -34,5 +34,17 @@ Version 2.2.0 closes the NoSQL injection path (finding D10) with two walls:
 2. The server runs with `javascriptEnabled: false`, so even a client that skips this package and
    logs in with a stolen dashboard password gets a refusal instead of running JavaScript.
 
+Version 2.3.0 makes the database refuse bad data and duplicate record numbers:
+
+- A `$jsonSchema` validator on `animals` (finding D7) requires every field except name and the
+  two outcome fields, checks each type, allows only known animal types, sexes and outcomes, keeps
+  ages from 0 to 1,560 weeks and coordinates on the globe, refuses any field not in the schema,
+  and refuses an outcome dated before the animal's birth.
+- `python -m grazioso.seed` imports the CSV with real numbers and dates and reports each refused
+  row by line. The shelter file loads 9,999 of 10,000 rows; line 8056 (A749253) is refused
+  because its outcome is dated seven weeks before its birth.
+- New record numbers come from an atomic counter, backed by a unique index on `rec_num`
+  (finding D6). Eight threads creating 120 records at once get 120 different numbers.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
 [`original/`](original/), unchanged except for the redacted lab password.

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -23,9 +23,9 @@ from pymongo.errors import OperationFailure, WriteError
 from grazioso import audit
 from grazioso.errors import InvalidRequestError
 
-from .conftest import TEST_DB
+from .conftest import TEST_DB, animal
 
-DOG = {"rec_num": 4100, "animal_id": "A704100", "animal_type": "Dog", "breed": "Rottweiler"}
+DOG = animal(rec_num=4100, animal_id="A704100", breed="Rottweiler")
 
 
 def entries_for(owner_client, rec_num: int) -> list[dict]:

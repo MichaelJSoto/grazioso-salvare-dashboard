@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -29,11 +29,11 @@ from pymongo.errors import OperationFailure
 from grazioso.admin import generate_password, upsert_user
 from grazioso.config import connect
 
-from .conftest import TEST_DB, settings_for
+from .conftest import TEST_DB, raw_animal, settings_for
 
 pytestmark = pytest.mark.mongo
 
-SAMPLE = {"rec_num": 999999, "animal_id": "A999999", "animal_type": "Dog", "breed": "Beagle"}
+SAMPLE = raw_animal(999999, animal_id="A999999", breed="Beagle")
 ACTIONS: dict[str, Callable[[Database], object]] = {
     "read animals": lambda db: db.animals.find_one({}),
     "insert animal": lambda db: db.animals.insert_one(dict(SAMPLE)),
