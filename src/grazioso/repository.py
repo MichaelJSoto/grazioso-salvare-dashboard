@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.2.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -20,7 +20,10 @@ Decision:
     would touch more than MAX_RESULTS records is refused outright. Every change is written to
     the audit log with the account that made it (version 2.1.0). What an account may do is
     decided by the server's roles, not by this class: the dashboard's account simply has no
-    role that writes, so even a bug here cannot make it change a record.
+    role that writes, so even a bug here cannot make it change a record. Every filter, change
+    and new record passes through the allowlist in grazioso.query before it is sent (version
+    2.2.0, finding D10), because this module serves any client, and a safe dashboard does not
+    make an unsafe caller safe.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from pymongo.errors import ExecutionTimeout, OperationFailure, PyMongoError
 from grazioso import audit
 from grazioso.config import DbSettings, connect
 from grazioso.errors import DataAccessError, InvalidRequestError, PermissionDeniedError, QueryTimeoutError
+from grazioso.query import build_query, build_update, check_document, check_projection, check_sort
 
 LOG = logging.getLogger(__name__)
 
@@ -119,43 +123,8 @@ class AnimalShelter:
         self.close()
 
     # ---- Private helpers -------------------------------------------
-    # The first two are kept from CS 340: they examine their arguments only and never touch the
-    # connection, so they can be tested without a live database.
-
-    @staticmethod
-    def _require_dict(value: object, name: str, missing_message: str) -> None:
-        """Rejects an argument that is not a usable dictionary.
-
-        All four CRUD methods take a dictionary and all four reject the same two bad inputs.
-        Checking in one place means the rule is stated once, and a caller sees the same wording
-        whichever method it calls. The exception is now raised to the caller instead of being
-        printed and swallowed.
-        """
-        if value is None:
-            raise InvalidRequestError(missing_message)
-        if not isinstance(value, dict):
-            raise InvalidRequestError(
-                f"The {name} parameter must be a dictionary, not {type(value).__name__}."
-            )
-
-    @staticmethod
-    def _as_update_document(update_data: dict) -> dict:
-        """Returns update_data in the form the update API expects.
-
-        MongoDB builds a change out of update operators such as $set. Handing it bare field names
-        raises "update only works with $ operators", and wrapping a document that already uses
-        operators inside another $set raises as well, so the two cases are told apart: plain
-        fields are wrapped in $set and an operator document passes through.
-        """
-        operators = [key for key in update_data if key.startswith("$")]
-        if not operators:
-            return {"$set": update_data}
-        if len(operators) != len(update_data):
-            raise InvalidRequestError(
-                "The update mixes $ operators with plain field names, which MongoDB rejects. "
-                "Use one form or the other."
-            )
-        return update_data
+    # CS 340's _require_dict() and _as_update_document() moved into grazioso.query, where the
+    # allowlist now checks every argument in one place (see build_query and build_update).
 
     @staticmethod
     def _record_key(document: dict) -> int | str:
@@ -209,14 +178,11 @@ class AnimalShelter:
         """Inserts one document and returns its new _id as a string (the C in CRUD).
 
         Raises:
-            InvalidRequestError: `data` is missing, empty or not a dictionary.
+            InvalidQueryError: `data` is empty, or holds an unknown field or a wrongly typed value.
             PermissionDeniedError: The account has no role that inserts.
             DataAccessError: The server failed or refused the insert.
         """
-        self._require_dict(data, "data", "Nothing to save, because the data parameter is empty.")
-        if not data:
-            raise InvalidRequestError("Nothing to save, because the data parameter is empty.")
-        document = dict(data)
+        document = check_document(data)
         with translate_errors("create a record"):
             result = self.collection.insert_one(document)
         self._audit("create", [self._record_key(document)], 1)
@@ -238,26 +204,27 @@ class AnimalShelter:
         itself stop a query that runs too long.
 
         Raises:
-            InvalidRequestError: A bad argument, such as a limit outside 1 to MAX_RESULTS.
+            InvalidQueryError: The filter, projection or sort is outside the allowlist.
+            InvalidRequestError: A limit outside 1 to MAX_RESULTS, or a negative skip.
             QueryTimeoutError: The query ran past the time limit.
             DataAccessError: The database failed; this is never reported as an empty list.
         """
-        self._require_dict(query, "query", "A query dictionary is required; pass {} for all.")
-        if projection is not None:
-            self._require_dict(projection, "projection", "Pass None for whole documents.")
+        mongo_filter = build_query(query)
+        fields = check_projection(projection)
+        order = check_sort(sort)
         if not 1 <= limit <= self.MAX_RESULTS or skip < 0:
             raise InvalidRequestError(f"limit must be 1 to {self.MAX_RESULTS} and skip must be 0 or more.")
         with translate_errors("read records"):
-            cursor = self.collection.find(query, projection, skip=skip, limit=limit)
-            if sort:
-                cursor = cursor.sort(sort)
+            cursor = self.collection.find(mongo_filter, fields, skip=skip, limit=limit)
+            if order:
+                cursor = cursor.sort(order)
             return list(cursor.max_time_ms(self._settings.query_timeout_ms))
 
     def count(self, query: dict) -> int:
         """Returns how many documents match `query`, counted on the server."""
-        self._require_dict(query, "query", "A query dictionary is required; pass {} for all.")
+        mongo_filter = build_query(query)
         with translate_errors("count records"):
-            return self.collection.count_documents(query, maxTimeMS=self._settings.query_timeout_ms)
+            return self.collection.count_documents(mongo_filter, maxTimeMS=self._settings.query_timeout_ms)
 
     def update(self, query: dict, update_data: dict, *, many: bool = False) -> int:
         """Changes matching documents and returns how many were modified (the U in CRUD).
@@ -273,20 +240,17 @@ class AnimalShelter:
             PermissionDeniedError: The account has no role that updates.
             DataAccessError: The server failed or refused the update.
         """
-        self._require_dict(query, "query", "A query dictionary is required to say what to change.")
-        self._require_dict(update_data, "update_data", "A dictionary of changes is required.")
-        if not update_data:
-            raise InvalidRequestError("The update is empty, so there is nothing to change.")
-        if many and not query:
+        mongo_filter = build_query(query)
+        changes = build_update(update_data)
+        if many and not mongo_filter:
             raise InvalidRequestError("Refusing to update every document; pass a lookup to narrow it.")
-        changes = self._as_update_document(update_data)
         with translate_errors("update records"):
-            targets = self._targets(query, many)
+            targets = self._targets(mongo_filter, many)
             if not targets:
                 return 0
             result = self.collection.update_many({"_id": {"$in": [doc["_id"] for doc in targets]}}, changes)
         keys = [self._record_key(doc) for doc in targets]
-        self._audit("update", keys, result.modified_count, lookup=query, changes=changes)
+        self._audit("update", keys, result.modified_count, lookup=mongo_filter, changes=changes)
         return result.modified_count
 
     def delete(self, query: dict, *, many: bool = False) -> int:
@@ -301,16 +265,16 @@ class AnimalShelter:
             PermissionDeniedError: The account has no role that deletes.
             DataAccessError: The server failed or refused the delete.
         """
-        self._require_dict(query, "query", "A query dictionary is required to say what to remove.")
-        if not query:
+        mongo_filter = build_query(query)
+        if not mongo_filter:
             raise InvalidRequestError(
                 "Refusing to delete on an empty query, which would remove every record."
             )
         with translate_errors("delete records"):
-            targets = self._targets(query, many)
+            targets = self._targets(mongo_filter, many)
             if not targets:
                 return 0
             result = self.collection.delete_many({"_id": {"$in": [doc["_id"] for doc in targets]}})
         keys = [self._record_key(doc) for doc in targets]
-        self._audit("delete", keys, result.deleted_count, lookup=query)
+        self._audit("delete", keys, result.deleted_count, lookup=mongo_filter)
         return result.deleted_count
