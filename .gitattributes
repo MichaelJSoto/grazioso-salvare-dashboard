@@ -1,0 +1,9 @@
+# Everything written for the enhancement uses LF line endings in the repository.
+* text=auto eol=lf
+# The CS 340 originals and the source data are kept byte for byte, so Git never converts their
+# line endings. These lines come after the rule above because a later match wins.
+original/** -text
+data/*.csv -text
+*.png binary
+*.ico binary
+*.zip binary
