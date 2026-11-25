@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -42,37 +42,37 @@ DOGS = [
 ]
 
 
-def test_create_then_read_round_trip(app_shelter):
+def test_create_then_read_round_trip(writer_shelter):
     """A created record can be read back by a lookup, with _id left out by the projection."""
-    new_id = app_shelter.create(DOGS[0])
+    new_id = writer_shelter.create(DOGS[0])
     assert len(new_id) == 24  # an ObjectId as hex text
-    found = app_shelter.read({"animal_id": "A700001"}, {"_id": 0})
+    found = writer_shelter.read({"animal_id": "A700001"}, {"_id": 0})
     assert found == [DOGS[0]]
 
 
-def test_read_pages_and_sorts_on_the_server(app_shelter):
+def test_read_pages_and_sorts_on_the_server(writer_shelter):
     """skip, limit and sort are applied by MongoDB, so only the requested page is returned."""
     for dog in DOGS:
-        app_shelter.create(dog)
-    page = app_shelter.read({}, {"_id": 0, "rec_num": 1}, sort=[("rec_num", -1)], skip=1, limit=1)
+        writer_shelter.create(dog)
+    page = writer_shelter.read({}, {"_id": 0, "rec_num": 1}, sort=[("rec_num", -1)], skip=1, limit=1)
     assert page == [{"rec_num": 2}]
-    assert app_shelter.count({"animal_type": "Dog"}) == 3
+    assert writer_shelter.count({"animal_type": "Dog"}) == 3
 
 
-def test_update_changes_one_record_unless_many_is_asked_for(app_shelter):
+def test_update_changes_one_record_unless_many_is_asked_for(writer_shelter):
     """The default is one record, the reverse of CS 340, so a broad lookup cannot change thousands."""
     for dog in DOGS:
-        app_shelter.create(dog)
-    assert app_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}) == 1
-    assert app_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}, many=True) == 2
+        writer_shelter.create(dog)
+    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}) == 1
+    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}, many=True) == 2
 
 
-def test_delete_refuses_an_empty_lookup(app_shelter):
+def test_delete_refuses_an_empty_lookup(writer_shelter):
     """{} means "everything" to MongoDB, so delete refuses it rather than emptying the collection."""
-    app_shelter.create(DOGS[0])
+    writer_shelter.create(DOGS[0])
     with pytest.raises(InvalidRequestError, match="empty query"):
-        app_shelter.delete({})
-    assert app_shelter.delete({"animal_id": "A700001"}) == 1
+        writer_shelter.delete({})
+    assert writer_shelter.delete({"animal_id": "A700001"}) == 1
 
 
 @pytest.mark.parametrize(
@@ -86,10 +86,10 @@ def test_delete_refuses_an_empty_lookup(app_shelter):
         lambda s: s.read({}, limit=5000),
     ],
 )
-def test_bad_arguments_raise_instead_of_printing(app_shelter, call):
+def test_bad_arguments_raise_instead_of_printing(writer_shelter, call):
     """Each bad argument raises InvalidRequestError; CS 340 printed a message and returned False or []."""
     with pytest.raises(InvalidRequestError):
-        call(app_shelter)
+        call(writer_shelter)
 
 
 def test_outage_raises_within_seconds_instead_of_returning_an_empty_list(accounts):
@@ -98,7 +98,7 @@ def test_outage_raises_within_seconds_instead_of_returning_an_empty_list(account
     CS 340 returned [] here after the driver's 30-second default, and the dashboard showed an
     empty table that looked exactly like "no matching animals".
     """
-    settings = settings_for(*accounts["app"])
+    settings = settings_for(*accounts["writer"])
     dead = MongoClient("127.0.0.1", 1, serverSelectionTimeoutMS=settings.server_timeout_ms)
     shelter = AnimalShelter(settings, client=dead)
     start = time.perf_counter()
@@ -110,7 +110,7 @@ def test_outage_raises_within_seconds_instead_of_returning_an_empty_list(account
 
 def test_wrong_password_is_permission_denied(accounts):
     """A refused login raises PermissionDeniedError at connect time, not at the first query."""
-    user, _ = accounts["app"]
+    user, _ = accounts["writer"]
     with pytest.raises(PermissionDeniedError):
         connect(settings_for(user, generate_password()))
 
@@ -124,11 +124,11 @@ def test_password_with_reserved_characters_logs_in(owner_client, accounts):
     owner_client[TEST_DB].command("dropUser", "reserved_chars")
 
 
-def test_repr_names_the_account_but_never_the_password(app_shelter):
+def test_repr_names_the_account_but_never_the_password(writer_shelter):
     """The CS 340 rule is kept: printing the object never shows the password."""
-    text = repr(app_shelter)
-    assert "grazioso_app" in text
-    assert app_shelter._settings.password not in text
+    text = repr(writer_shelter)
+    assert "grazioso_writer" in text
+    assert writer_shelter._settings.password not in text
 
 
 @pytest.mark.parametrize(

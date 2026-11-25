@@ -2,20 +2,22 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
     Set up a MongoDB server that runs with authentication on, using pymongo only (mongosh is not
-    needed), and put every generated password in the git-ignored .env file instead of in code.
+    needed), give each program an account that can do only its own job (finding D11), and put
+    every generated password in the git-ignored .env file instead of in code.
 
 Decision:
-    `bootstrap` creates the first account through MongoDB's localhost exception, which lets a
-    client on the same machine create one user on a server that has none, and then closes. That
-    account, the owner, can manage users and collections in the shelter databases but is never
-    used by the dashboard. `setup` then provisions the application accounts with passwords from
-    the secrets module, and running it again rotates those passwords. In CI the container's root
-    account stands in for the localhost exception.
+    Three tiers, as in a real organization: the owner administers accounts and collections but
+    cannot read or change records; the writer changes records and appends to the audit log; the
+    dashboard reads animals and nothing else. `bootstrap` creates the owner through MongoDB's
+    localhost exception, which lets a client on the same machine create one user on a server
+    that has none, and then closes. `setup` provisions the custom roles and the other two
+    accounts with passwords from the secrets module, and running it again rotates those
+    passwords. In CI the container's root account stands in for the localhost exception.
 
 Usage:
     python -m grazioso.admin bootstrap     # once, on a new server
@@ -39,6 +41,7 @@ from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import AutoReconnect, ConnectionFailure, OperationFailure, PyMongoError
 
+from grazioso import audit
 from grazioso.config import DEFAULT_ENV_FILE, PREFIX, connect, load_env_file, load_settings
 from grazioso.errors import ConfigError, GraziosoError
 from grazioso.logs import configure_logging, register_secret
@@ -46,9 +49,13 @@ from grazioso.logs import configure_logging, register_secret
 LOG = logging.getLogger(__name__)
 
 OWNER_USER = "grazioso_owner"
-APP_USER = "grazioso_app"
-# MongoDB answers createUser for an existing name with this code.
+WRITER_USER = "grazioso_writer"
+DASHBOARD_USER = "grazioso_dashboard"
+# The single read-write account of version 2.0.0, removed by setup from 2.1.0 on.
+LEGACY_APP_USER = "grazioso_app"
+# MongoDB answers createUser and createRole for an existing name with these codes.
 USER_EXISTS = 51003
+ROLE_EXISTS = 51002
 # Reserved URI characters that must appear in every generated password, so every run proves
 # the percent-encoding in config.build_uri (finding D9). No quote, backslash, space or $, which
 # a .env parser could misread.
@@ -71,14 +78,15 @@ def generate_password(length: int = 32) -> str:
     return password
 
 
-def write_env(path: Path, updates: dict[str, str]) -> None:
-    """Sets KEY='value' lines in a .env file, keeping every other line as it was.
+def write_env(path: Path, updates: dict[str, str], remove: tuple[str, ...] = ()) -> None:
+    """Sets KEY='value' lines in a .env file, drops the keys in `remove`, and keeps every other line.
 
     Values are single-quoted, which python-dotenv reads literally, so "#" or "=" in a password is
     not taken for a comment or a second assignment. On Linux and macOS the file is made readable
     by its owner only; on Windows it inherits the user profile's permissions.
     """
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    lines = [line for line in lines if line.split("=", 1)[0].strip() not in remove]
     remaining = dict(updates)
     for index, line in enumerate(lines):
         key = line.split("=", 1)[0].strip()
@@ -96,34 +104,125 @@ def upsert_user(db: Database, user: str, password: str, roles: list[dict]) -> No
     """Creates `user` with `roles`, or resets its password and roles if it already exists.
 
     Updating instead of failing is what makes `setup` safe to rerun, and rerunning it is how a
-    password is rotated.
+    password is rotated. An existing account's role list is not replaced in one updateUser call,
+    because replacing roles needs the revokeRole action on every database; instead the password
+    alone is changed, missing roles are granted and extra roles revoked, each of which needs only
+    the owner's rights on this database.
     """
     try:
         db.command("createUser", user, pwd=password, roles=roles, mechanisms=["SCRAM-SHA-256"])
+        return
     except OperationFailure as exc:
         if exc.code != USER_EXISTS:
             raise
-        db.command("updateUser", user, pwd=password, roles=roles, mechanisms=["SCRAM-SHA-256"])
+    db.command("updateUser", user, pwd=password, mechanisms=["SCRAM-SHA-256"])
+    current = db.command("usersInfo", user)["users"][0]["roles"]
+    wanted = {(r["role"], r["db"]) for r in roles}
+    have = {(r["role"], r["db"]) for r in current}
+    if wanted - have:
+        db.command("grantRolesToUser", user, roles=[{"role": r, "db": d} for r, d in sorted(wanted - have)])
+    if have - wanted:
+        db.command(
+            "revokeRolesFromUser", user, roles=[{"role": r, "db": d} for r, d in sorted(have - wanted)]
+        )
+
+
+def role_privileges(database: str) -> dict[str, list[dict]]:
+    """Returns the three custom roles as MongoDB privilege lists, each naming one collection.
+
+    Built-in roles such as read or readWrite cover every collection in a database, so a reader
+    could also read the audit log. Custom roles name the collection and the actions, and nothing
+    else: shelterReader can only find animals; shelterWriter can find and change animals and
+    append to the audit log, but cannot read, edit or delete an audit entry; auditReader, given
+    to the owner, can only read the audit log.
+    """
+    animals = {"db": database, "collection": "animals"}
+    audit_log = {"db": database, "collection": audit.COLLECTION}
+    return {
+        "shelterReader": [{"resource": animals, "actions": ["find"]}],
+        "shelterWriter": [
+            {"resource": animals, "actions": ["find", "insert", "update", "remove"]},
+            {"resource": audit_log, "actions": ["insert"]},
+        ],
+        "auditReader": [{"resource": audit_log, "actions": ["find"]}],
+    }
+
+
+def _privilege_set(privileges: list[dict]) -> set[tuple[str, str, tuple[str, ...]]]:
+    """Reduces a privilege list to comparable (database, collection, sorted actions) tuples."""
+    return {
+        (p["resource"].get("db", ""), p["resource"].get("collection", ""), tuple(sorted(p["actions"])))
+        for p in privileges
+    }
+
+
+def upsert_role(db: Database, role: str, privileges: list[dict]) -> None:
+    """Creates a custom role, leaves it alone if it already matches, or rebuilds it if it changed.
+
+    updateRole would be the obvious tool, but MongoDB requires the revokeRole action on every
+    database to run it, and the owner holds userAdmin on the shelter databases only. Dropping and
+    recreating a changed role needs only those rights; provision() grants the roles to their
+    accounts again right after, so no account is left without one.
+    """
+    try:
+        db.command("createRole", role, privileges=privileges, roles=[])
+        return
+    except OperationFailure as exc:
+        if exc.code != ROLE_EXISTS:
+            raise
+    current = db.command("rolesInfo", role, showPrivileges=True)["roles"][0]["privileges"]
+    if _privilege_set(current) != _privilege_set(privileges):
+        db.command("dropRole", role)
+        db.command("createRole", role, privileges=privileges, roles=[])
+
+
+def ensure_collection(db: Database, name: str, validator: dict | None = None) -> None:
+    """Creates a collection, and attaches or refreshes its validator, so setup can be rerun.
+
+    validationLevel "strict" checks every insert and update, and validationAction "error"
+    rejects a document that fails instead of only logging a warning.
+    """
+    options = (
+        {"validator": validator, "validationLevel": "strict", "validationAction": "error"}
+        if validator
+        else {}
+    )
+    if name not in db.list_collection_names():
+        db.create_collection(name, **options)
+    elif validator:
+        db.command("collMod", name, **options)
 
 
 def provision(client: MongoClient, database: str) -> dict[str, tuple[str, str]]:
-    """Creates the collections and application accounts in `database` and returns their logins.
+    """Creates the collections, roles and application accounts in `database`; returns their logins.
 
-    Version 2.0.0 has one application account with the built-in readWrite role, the same access
-    CS 340's aacuser had. It is a stepping stone: the least-privilege accounts replace it next.
+    The single readWrite account of version 2.0.0 (the same access CS 340's aacuser had) is
+    replaced by two accounts that can do only their own job (finding D11): the dashboard's
+    account can read animals and nothing else, and the writer's can change animals and append to
+    the audit log. The owner is granted auditReader so an administrator can review the log.
     """
     db = client[database]
-    if "animals" not in db.list_collection_names():
-        db.create_collection("animals")
-    accounts = {"app": (APP_USER, generate_password())}
-    upsert_user(db, APP_USER, accounts["app"][1], [{"role": "readWrite", "db": database}])
+    ensure_collection(db, "animals")
+    ensure_collection(db, audit.COLLECTION, audit.VALIDATOR)
+    for role, privileges in role_privileges(database).items():
+        upsert_role(db, role, privileges)
+    client.admin.command("grantRolesToUser", OWNER_USER, roles=[{"role": "auditReader", "db": database}])
+    with contextlib.suppress(OperationFailure):  # the 2.0.0 account may not exist
+        db.command("dropUser", LEGACY_APP_USER)
+    accounts = {
+        "writer": (WRITER_USER, generate_password()),
+        "dashboard": (DASHBOARD_USER, generate_password()),
+    }
+    upsert_user(db, WRITER_USER, accounts["writer"][1], [{"role": "shelterWriter", "db": database}])
+    upsert_user(db, DASHBOARD_USER, accounts["dashboard"][1], [{"role": "shelterReader", "db": database}])
     return accounts
 
 
 def teardown(client: MongoClient, database: str) -> None:
-    """Removes every user and the data from `database`; the tests use it on their scratch database."""
+    """Removes every user, role and document from `database`; the tests use it on their scratch database."""
     db = client[database]
     db.command("dropAllUsersFromDatabase")
+    db.command("dropAllRolesFromDatabase")
     client.drop_database(database)
 
 
@@ -221,7 +320,8 @@ def setup(env_file: Path) -> None:
     for role, (user, password) in accounts.items():
         updates[f"{PREFIX}{role.upper()}_USER"] = user
         updates[f"{PREFIX}{role.upper()}_PASSWORD"] = password
-    write_env(env_file, updates)
+    # The 2.0.0 account was dropped by provision(), so its login is removed from .env too.
+    write_env(env_file, updates, remove=(f"{PREFIX}APP_USER", f"{PREFIX}APP_PASSWORD"))
     LOG.info(
         "provisioned %s with %d account(s); logins saved to %s", owner.database, len(accounts), env_file.name
     )

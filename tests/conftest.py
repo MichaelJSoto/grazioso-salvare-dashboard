@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -73,8 +73,15 @@ def settings_for(user: str, password: str) -> DbSettings:
 
 
 @pytest.fixture
-def app_shelter(accounts: dict[str, tuple[str, str]]) -> Iterator[AnimalShelter]:
-    """An AnimalShelter logged in as the application account, with the collection emptied after."""
-    with AnimalShelter(settings_for(*accounts["app"])) as shelter:
+def writer_shelter(accounts: dict[str, tuple[str, str]]) -> Iterator[AnimalShelter]:
+    """An AnimalShelter logged in as the writer account, with the animals emptied after each test."""
+    with AnimalShelter(settings_for(*accounts["writer"])) as shelter:
         yield shelter
         shelter.collection.delete_many({})
+
+
+@pytest.fixture
+def dashboard_shelter(accounts: dict[str, tuple[str, str]]) -> Iterator[AnimalShelter]:
+    """An AnimalShelter logged in as the read-only dashboard account."""
+    with AnimalShelter(settings_for(*accounts["dashboard"])) as shelter:
+        yield shelter

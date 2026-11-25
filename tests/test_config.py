@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -27,14 +27,14 @@ BASE = {
     "GRAZIOSO_MONGO_HOST": "127.0.0.1",
     "GRAZIOSO_MONGO_PORT": "27018",
     "GRAZIOSO_DATABASE": "aac",
-    "GRAZIOSO_APP_USER": "grazioso_app",
-    "GRAZIOSO_APP_PASSWORD": "p@ss:w/rd?#%&=+",
+    "GRAZIOSO_DASHBOARD_USER": "grazioso_dashboard",
+    "GRAZIOSO_DASHBOARD_PASSWORD": "p@ss:w/rd?#%&=+",
 }
 
 
 def test_settings_come_from_the_environment():
     """Every field is read from the variables, and an application account logs in to its own database."""
-    settings = load_settings("app", env=BASE)
+    settings = load_settings("dashboard", env=BASE)
     assert (settings.host, settings.port, settings.database) == ("127.0.0.1", 27018, "aac")
     assert settings.auth_source == "aac"
 
@@ -45,12 +45,12 @@ def test_owner_logs_in_against_admin():
     assert load_settings("owner", env=env).auth_source == "admin"
 
 
-@pytest.mark.parametrize("missing", ["GRAZIOSO_APP_USER", "GRAZIOSO_APP_PASSWORD"])
+@pytest.mark.parametrize("missing", ["GRAZIOSO_DASHBOARD_USER", "GRAZIOSO_DASHBOARD_PASSWORD"])
 def test_missing_login_names_the_variable(missing):
     """A missing user or password stops the program with the variable's name, not a driver error."""
     env = {key: value for key, value in BASE.items() if key != missing}
     with pytest.raises(ConfigError, match=missing):
-        load_settings("app", env=env)
+        load_settings("dashboard", env=env)
 
 
 @pytest.mark.parametrize(
@@ -61,13 +61,13 @@ def test_missing_login_names_the_variable(missing):
         ("GRAZIOSO_MONGO_PORT", "70000"),
         ("GRAZIOSO_MONGO_PORT", "27018; drop"),
         ("GRAZIOSO_DATABASE", "aac/../admin"),
-        ("GRAZIOSO_APP_USER", "app@admin"),
+        ("GRAZIOSO_DASHBOARD_USER", "app@admin"),
     ],
 )
 def test_values_that_could_rewrite_the_uri_are_refused(name, value):
     """A host, port or name that would smuggle URI syntax into the connection string is refused."""
     with pytest.raises(ConfigError):
-        load_settings("app", env={**BASE, name: value})
+        load_settings("dashboard", env={**BASE, name: value})
 
 
 def test_reserved_characters_in_the_password_are_percent_encoded():
@@ -76,32 +76,34 @@ def test_reserved_characters_in_the_password_are_percent_encoded():
     The URI is split the way a driver splits it, and the password that comes back out must equal
     the one that went in.
     """
-    uri = build_uri(load_settings("app", env=BASE))
+    uri = build_uri(load_settings("dashboard", env=BASE))
     parts = urlsplit(uri)
     assert parts.hostname == "127.0.0.1"
     assert parts.port == 27018
-    assert unquote_plus(parts.password) == BASE["GRAZIOSO_APP_PASSWORD"]
+    assert unquote_plus(parts.password) == BASE["GRAZIOSO_DASHBOARD_PASSWORD"]
     assert "authMechanism=SCRAM-SHA-256" in parts.query
 
 
 def test_cs340_formatting_breaks_on_the_same_password():
     """The CS 340 % formatting puts the raw password in the URI, where "@" and "/" end it early."""
-    raw = "mongodb://%s:%s@%s:%d" % ("grazioso_app", BASE["GRAZIOSO_APP_PASSWORD"], "127.0.0.1", 27018)  # noqa: UP031
+    cs340_template = "mongodb://%s:%s@%s:%d"  # copied from CRUD_Python_Module.py, line 98
+    values = ("grazioso_dashboard", BASE["GRAZIOSO_DASHBOARD_PASSWORD"], "127.0.0.1", 27018)
+    raw = cs340_template % values
     assert urlsplit(raw).hostname != "127.0.0.1"
 
 
 def test_repr_never_shows_the_password():
     """Printing or logging a settings object shows the account but not its password."""
-    text = repr(load_settings("app", env=BASE))
-    assert "grazioso_app" in text
-    assert BASE["GRAZIOSO_APP_PASSWORD"] not in text
+    text = repr(load_settings("dashboard", env=BASE))
+    assert "grazioso_dashboard" in text
+    assert BASE["GRAZIOSO_DASHBOARD_PASSWORD"] not in text
 
 
 @pytest.mark.parametrize("value", ["99", "abc", "600000"])
 def test_timeouts_must_be_in_range(value):
     """A timeout outside 100 ms to 60 s is refused, so a typo cannot make the dashboard hang forever."""
     with pytest.raises(ConfigError, match="GRAZIOSO_SERVER_TIMEOUT_MS"):
-        load_settings("app", env={**BASE, "GRAZIOSO_SERVER_TIMEOUT_MS": value})
+        load_settings("dashboard", env={**BASE, "GRAZIOSO_SERVER_TIMEOUT_MS": value})
 
 
 def test_unknown_role_is_refused():
