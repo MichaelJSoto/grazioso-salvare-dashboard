@@ -19,17 +19,12 @@ Decision:
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator
 
 import pytest
 
 from grazioso.explain import explain_find
 from grazioso.indexes import INDEXES
-from grazioso.repository import AnimalShelter
 from grazioso.rescue import RESCUE_PROFILES, cs340_filter, profile_label, rescue_filter
-from grazioso.seed import DEFAULT_CSV, seed
-
-from .conftest import settings_for
 
 # Candidate counts printed by the CS 340 notebook's start-up check for its regex queries.
 CS340_COUNTS = {"water": 25, "mountain": 19, "disaster": 32}
@@ -42,19 +37,6 @@ def test_profiles_become_index_ordered_filters():
     assert built["breed_tokens"] == {"$in": list(RESCUE_PROFILES["water"].breeds)}
     assert rescue_filter("reset") == {}
     assert profile_label("reset") == "All Animals"
-
-
-@pytest.fixture(scope="module")
-def loaded(accounts) -> Iterator[tuple[AnimalShelter, AnimalShelter]]:
-    """Imports the shelter file into the scratch database and yields (writer, dashboard) shelters."""
-    writer = AnimalShelter(settings_for(*accounts["writer"]))
-    dashboard = AnimalShelter(settings_for(*accounts["dashboard"]))
-    writer.collection.delete_many({})
-    seed(writer.database, DEFAULT_CSV, writer._settings.username)
-    yield writer, dashboard
-    writer.collection.delete_many({})
-    writer.close()
-    dashboard.close()
 
 
 @pytest.mark.mongo

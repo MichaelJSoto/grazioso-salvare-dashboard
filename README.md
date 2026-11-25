@@ -64,5 +64,13 @@ outcome counts run as aggregation pipelines, so the unfiltered breed chart recei
 instead of 3.99 MB of records. [`docs/evidence/README.md`](docs/evidence/README.md) has every
 measurement and the command that reproduces it.
 
+Version 2.5.0 replaces the Jupyter notebook with a standalone Dash app (findings D1 and D2):
+`python -m grazioso.app`, then open http://127.0.0.1:8050. It reads through the read-only
+dashboard account, pages, sorts and filters on the server (one page of ten rows per request),
+says "no animals match" and "database unavailable" in words, and offers a capped CSV download
+whose cells cannot run as spreadsheet formulas.
+
+![The dashboard with Water Rescue selected](docs/screenshots/dashboard-water-rescue.png)
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
 [`original/`](original/), unchanged except for the redacted lab password.
