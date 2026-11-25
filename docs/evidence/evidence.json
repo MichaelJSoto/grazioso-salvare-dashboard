@@ -21,7 +21,7 @@
         "returned": 25,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 8
+        "millis": 5
       },
       "tokens_no_index": {
         "stages": [
@@ -31,9 +31,9 @@
         "returned": 25,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 7
+        "millis": 3
       },
-      "ms_cs340_regex_no_index": 8.0,
+      "ms_cs340_regex_no_index": 6.02,
       "cs340_regex_breed_index": {
         "stages": [
           "FETCH",
@@ -45,7 +45,7 @@
         "returned": 923,
         "keys_examined": 9999,
         "docs_examined": 923,
-        "millis": 17
+        "millis": 9
       },
       "tokens_indexed": {
         "stages": [
@@ -60,7 +60,7 @@
         "docs_examined": 25,
         "millis": 1
       },
-      "ms_tokens_indexed": 0.96,
+      "ms_tokens_indexed": 0.74,
       "same_animals": true
     },
     "mountain": {
@@ -73,7 +73,7 @@
         "returned": 19,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 8
+        "millis": 5
       },
       "tokens_no_index": {
         "stages": [
@@ -83,9 +83,9 @@
         "returned": 19,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 9
+        "millis": 6
       },
-      "ms_cs340_regex_no_index": 5.93,
+      "ms_cs340_regex_no_index": 6.5,
       "cs340_regex_breed_index": {
         "stages": [
           "FETCH",
@@ -97,7 +97,7 @@
         "returned": 503,
         "keys_examined": 9999,
         "docs_examined": 503,
-        "millis": 14
+        "millis": 8
       },
       "tokens_indexed": {
         "stages": [
@@ -112,7 +112,7 @@
         "docs_examined": 19,
         "millis": 0
       },
-      "ms_tokens_indexed": 1.23,
+      "ms_tokens_indexed": 0.62,
       "same_animals": true
     },
     "disaster": {
@@ -125,7 +125,7 @@
         "returned": 32,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 5
+        "millis": 10
       },
       "tokens_no_index": {
         "stages": [
@@ -135,9 +135,9 @@
         "returned": 32,
         "keys_examined": 0,
         "docs_examined": 9999,
-        "millis": 6
+        "millis": 7
       },
-      "ms_cs340_regex_no_index": 5.67,
+      "ms_cs340_regex_no_index": 6.22,
       "cs340_regex_breed_index": {
         "stages": [
           "FETCH",
@@ -149,7 +149,7 @@
         "returned": 488,
         "keys_examined": 9999,
         "docs_examined": 488,
-        "millis": 15
+        "millis": 7
       },
       "tokens_indexed": {
         "stages": [
@@ -164,13 +164,13 @@
         "docs_examined": 32,
         "millis": 0
       },
-      "ms_tokens_indexed": 1.87,
+      "ms_tokens_indexed": 0.72,
       "same_animals": true
     }
   },
   "write_cost": {
-    "import_ms_no_secondary_indexes": 428.8,
-    "import_ms_with_indexes": 719.3,
+    "import_ms_no_secondary_indexes": 359.5,
+    "import_ms_with_indexes": 472.2,
     "index_bytes": {
       "_id_": 114688,
       "rescue_filter": 225280,
@@ -185,47 +185,47 @@
   },
   "paging": {
     "cs340_startup_records": 9999,
-    "cs340_startup_json_bytes": 4852642,
+    "cs340_startup_json_bytes": 4466980,
     "page_records": 10,
-    "page_json_bytes": 1840
+    "page_json_bytes": 3102
   },
   "aggregation": {
     "reset": {
       "records": 9999,
-      "client_side_bytes": 3991094,
+      "client_side_bytes": 3551693,
       "server_side_bytes": 548,
-      "ms_client_side": 247.18,
-      "ms_server_side": 6.74
+      "ms_client_side": 36.83,
+      "ms_server_side": 7.41
     },
     "water": {
       "records": 25,
-      "client_side_bytes": 10399,
+      "client_side_bytes": 9120,
       "server_side_bytes": 601,
-      "ms_client_side": 1.47,
-      "ms_server_side": 1.93
+      "ms_client_side": 0.54,
+      "ms_server_side": 1.76
     },
     "mountain": {
       "records": 19,
-      "client_side_bytes": 7570,
+      "client_side_bytes": 6705,
       "server_side_bytes": 559,
-      "ms_client_side": 1.1,
-      "ms_server_side": 1.83
+      "ms_client_side": 0.64,
+      "ms_server_side": 1.8
     },
     "disaster": {
       "records": 32,
-      "client_side_bytes": 12778,
+      "client_side_bytes": 11332,
       "server_side_bytes": 552,
-      "ms_client_side": 1.47,
-      "ms_server_side": 1.84
+      "ms_client_side": 1.12,
+      "ms_server_side": 2.81
     }
   },
   "outage_new": {
     "raised": "DataAccessError",
-    "seconds": 3.07
+    "seconds": 3.06
   },
   "server_version": "9.0.2",
   "measured_at": "2026-11-25",
-  "version": "2.4.0",
+  "version": "2.5.1",
   "python": "3.12.10",
   "pymongo": "4.20.1",
   "machine": "Windows 11, AMD64",
@@ -239,14 +239,14 @@
     },
     "where_injection": {
       "filter": "{\"$where\": \"sleep(1) || true\"}",
-      "seconds": 148.8,
+      "seconds": 26.1,
       "records_returned": 10000
     },
     "race": {
       "threads": 8,
       "records_created": 200,
-      "distinct_numbers": 66,
-      "numbers_used_more_than_once": 57
+      "distinct_numbers": 32,
+      "numbers_used_more_than_once": 31
     },
     "outage_cs340": {
       "returned": "list of 0",

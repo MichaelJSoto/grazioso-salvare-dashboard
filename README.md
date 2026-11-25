@@ -1,76 +1,181 @@
 # Grazioso Salvare Dashboard
 
-A secured, validated and indexed MongoDB back end for Grazioso Salvare's rescue dog search, rebuilt
-from my CS 340 Client/Server Development Project Two for CS 499 Computer Science Capstone.
+Grazioso Salvare trains dogs for search and rescue. This dashboard helps its staff find
+candidates for training among 10,000 Austin Animal Center outcome records, and it does so on a
+MongoDB back end that is locked down, validated and indexed. It began as my CS 340 Client/Server
+Development Project Two (a Jupyter notebook and a CRUD module) and was rebuilt for CS 499 Computer
+Science Capstone as the databases enhancement of my ePortfolio.
 
-This README grows with each pull request. Version 2.0.0 replaces the CS 340 data layer's
-hard-coded password, printed errors and hand-built connection string:
+![The dashboard with Water Rescue selected](docs/screenshots/dashboard-water-rescue.png)
 
-- Database logins come from environment variables in a git-ignored `.env` file (finding D8).
-- The connection string percent-encodes the user name and password (finding D9).
-- Failures raise named exceptions and are logged with secrets masked, so an outage is no longer
-  reported as "no matching animals" (finding D5).
-- The project runs its own MongoDB server with authentication on, and the tests run against it,
-  locally and in CI (finding D12).
+## For Grazioso Salvare staff
 
-Version 2.1.0 gives each program an account that can do only its own job (finding D11):
+### What it shows
+
+Pick a rescue type and the dashboard lists the dogs that fit Grazioso Salvare's profile for it:
+the right breeds (including mixes and crosses), the right sex, and an age between the profile's
+limits. All Animals shows every record.
+
+| Rescue type | Breeds | Sex | Age |
+|---|---|---|---|
+| Water Rescue | Labrador Retriever, Chesapeake Bay Retriever, Newfoundland | Intact Female | 26 to 156 weeks |
+| Mountain or Wilderness Rescue | German Shepherd, Alaskan Malamute, Old English Sheepdog, Siberian Husky, Rottweiler | Intact Male | 26 to 156 weeks |
+| Disaster or Individual Tracking | Doberman Pinscher, German Shepherd, Golden Retriever, Bloodhound, Rottweiler | Intact Male | 20 to 300 weeks |
+
+### How to use it
+
+- **Rescue type:** click one of the four buttons at the top. The line under them says which sex,
+  breeds and ages that choice selects. The table, the chart and the outcome counts change
+  together.
+- **Table:** 10 animals per page, or 25 or 50 from the page size under the table; use the arrows
+  there to move between pages. A name with * before it was given by shelter staff because the
+  animal arrived without one, as the shelter's own FAQ explains. Click a column heading to sort
+  by it (Shift and click to add a second column); Age sorts by the age in weeks, so 10 months
+  comes before 2 years. Type in the box under a heading to filter that column,
+  for example "ros" under Name. The menu beside each box offers the other choices for that column,
+  such as "Equals"; the Date filter, including a date range, opens from the icon in its heading.
+  With the keyboard, Ctrl and Enter on a column heading opens that column's filter.
+- **Clear filters:** appears above the table while any column filter is set, and empties them all.
+  Picking another rescue type keeps your column filters.
+- **Selected animal:** click a row to see that animal's details and a map of where it was found,
+  beside the table (below it on a narrower screen). The choice stays selected while you page or
+  sort, until you pick another rescue type.
+- **Breeds in this view** and **Outcomes:** below the table, counts for everything that matches,
+  not only the page you are on. The selected animal's breed is the crimson bar. Outcomes use the
+  shelter's own terms; Rto-Adopt counts as a return to owner, as in the city's monthly reports.
+- **Download CSV:** saves what you are looking at as a spreadsheet file with all nine fields, in
+  the table's order, up to 1,000 animals. "Preparing the file..." shows until it is ready. Narrow
+  the filters if you need a smaller list.
+
+### What the messages mean
+
+| The line above the table says | What it means | What to do |
+|---|---|---|
+| "Water Rescue: 25 candidate dogs." | The search worked. Any column filters are named after it. | Nothing. |
+| "No Water Rescue candidates match ..." | The search worked and the column filters left nothing. | Press **Clear filters**. |
+| "That column filter can't be used ..." | A filter was refused; the message says why. | Change or clear that filter. |
+| "Database unavailable ..." | The dashboard cannot reach the database. | Try again in a minute, then call IT. It is never shown as "no matches". |
+
+The dashboard can only read records. It cannot change or delete anything, even by mistake.
+
+## For developers
+
+### Quick start
+
+You need Python 3.12 and MongoDB Community Server 9.0 (only `mongod.exe` is used; mongosh is not
+needed). On Windows, in the repository folder:
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+python -m pip install -e . --no-deps
+.\scripts\start_mongod.ps1             # the project's own server on 127.0.0.1:27018
+python -m grazioso.admin bootstrap     # once: creates the owner account, saves it to .env
+python -m grazioso.admin setup         # creates the writer and dashboard accounts in .env
+python -m grazioso.seed                # imports data/aac_shelter_outcomes.csv
+python -m grazioso.app                 # then open http://127.0.0.1:8050
+python -m pytest                       # 241 tests, against the same server
+python -m grazioso.admin stop          # shuts the server down cleanly
+```
+
+Every password is generated by `admin bootstrap` and `admin setup` and written only to `.env`,
+which Git ignores. Run `admin setup` again to rotate them. `admin reset` (owner only) empties the
+animals collection before a fresh import.
+
+### What changed from CS 340
+
+My CS 499 code review logged twelve database findings, D1 to D12. Each is closed by a pull
+request and proved by a test; [CHANGELOG.md](CHANGELOG.md) has the version history.
+
+| Finding | CS 340 | Now | Proof |
+|---|---|---|---|
+| D1 | All 10,000 records loaded into the browser at start-up | The grid asks the server for ten rows at a time | `tests/test_dashboard.py` |
+| D2 | Needed the deprecated `jupyter_dash` and ran only in Jupyter | Standalone Dash app with AG Grid | `tests/test_dashboard.py` |
+| D3 | Unanchored regex on breed; a comment claimed an index that did not exist | Exact `$in` on `breed_tokens` through the `rescue_filter` index | `tests/test_rescue.py` |
+| D4 | Unused import, Python 2 class syntax, redundant formatting | Removed (cleanup, not counted as an enhancement) | Ruff in CI |
+| D5 | Errors printed, then `False`, `[]` or `0` returned | Named exceptions, masked logging, "Database unavailable" in the status line | `tests/test_repository.py` |
+| D6 | Highest record number plus one, read and written separately | Atomic counter and a unique index | `tests/test_counters.py` |
+| D7 | Any dictionary could be saved | `$jsonSchema` validator on the server; import reports refused rows | `tests/test_schema.py`, `tests/test_seed.py` |
+| D8 | Password typed into the notebook, published for nearly three months | Environment variables in a git-ignored `.env`; a secret scan in CI | `tests/test_secrets.py` |
+| D9 | Connection string built with `%` formatting | `quote_plus` on the user name and password | `tests/test_config.py` |
+| D10 | `read()` passed any filter to MongoDB, `$where` included | Allowlist query builder, and server-side JavaScript turned off | `tests/test_query.py`, `tests/test_injection.py` |
+| D11 | The read-only dashboard logged in with read and write rights | Three least-privilege accounts | `tests/test_privileges.py` |
+| D12 | A custom harness with an in-memory fake instead of MongoDB | pytest against a real MongoDB with logins on, locally and in CI | `.github/workflows/ci.yml` |
+
+### Accounts and roles
 
 | Account | Can | Cannot |
 |---|---|---|
 | `grazioso_dashboard` | read animals | change any record, read the audit log |
-| `grazioso_writer` | read, add, change and remove animals; append to the audit log | read, edit or delete the audit log; change accounts, collections or indexes |
-| `grazioso_owner` | manage accounts, collections and indexes; read the audit log | read or change any animal record |
+| `grazioso_writer` | read, add, change and remove animals; take record numbers; append to the audit log | read, edit or delete the audit log; change accounts, collections or indexes |
+| `grazioso_owner` | manage accounts, collections and indexes; read the audit log; shut the server down | read or change any animal record |
 
-Every create, update and delete is recorded in the insert-only `audit_log` collection with the
-account, the time, the lookup and the record numbers. `tests/test_privileges.py` checks this table
-against the server on every run.
+`tests/test_privileges.py` runs every action as every account against the server and asserts this
+table. Every create, update and delete is recorded in `audit_log` with the account, the time, the
+lookup and the record numbers.
 
-Version 2.2.0 closes the NoSQL injection path (finding D10) with two walls:
+### Security controls
 
-1. Every filter, projection, sort, change and new record passes through the allowlist in
-   `grazioso/query.py`: known fields only, the comparison operators `$eq $ne $in $gt $gte $lt $lte`
-   only, values of each field's type only, with sizes capped. `$where`, `$function`, `$expr`,
-   `$regex` and `$or` are refused before anything is sent; `tests/test_query.py` holds 22 payloads.
-2. The server runs with `javascriptEnabled: false`, so even a client that skips this package and
-   logs in with a stolen dashboard password gets a refusal instead of running JavaScript.
-
-Version 2.3.0 makes the database refuse bad data and duplicate record numbers:
-
-- A `$jsonSchema` validator on `animals` (finding D7) requires every field except name and the
-  two outcome fields, checks each type, allows only known animal types, sexes and outcomes, keeps
-  ages from 0 to 1,560 weeks and coordinates on the globe, refuses any field not in the schema,
-  and refuses an outcome dated before the animal's birth.
-- `python -m grazioso.seed` imports the CSV with real numbers and dates and reports each refused
-  row by line. The shelter file loads 9,999 of 10,000 rows; line 8056 (A749253) is refused
-  because its outcome is dated seven weeks before its birth.
-- New record numbers come from an atomic counter, backed by a unique index on `rec_num`
-  (finding D6). Eight threads creating 120 records at once get 120 different numbers.
-
-Version 2.4.0 makes the rescue queries indexed and moves the counting to the server (finding D3).
-CS 340 matched breeds with an unanchored regular expression, which scans everything. Each record
-now stores its breed parts (`breed_tokens`), so an exact `$in` finds the purebred, the mix and the
-cross through the `rescue_filter` index, chosen with MongoDB's Equality, Sort, Range guideline.
-The same animals come back for every profile (25, 19 and 32), and `explain()` shows the change:
-
-| Profile | CS 340 regex | Now |
+| Threat | Control | Where |
 |---|---|---|
-| Water Rescue | 9,999 documents examined | 25 documents, 29 index keys |
-| Mountain or Wilderness Rescue | 9,999 documents examined | 19 documents, 26 index keys |
-| Disaster or Individual Tracking | 9,999 documents examined | 32 documents, 39 index keys |
+| Leaked password (CWE-798) | Logins only in `.env`; secret scan of every file in CI | `config.py`, `tests/test_secrets.py` |
+| Malformed connection string | Strict host and name patterns; `quote_plus` encoding | `config.py` |
+| NoSQL injection (CWE-943) | Allowlist of fields, operators and typed values; `javascriptEnabled: false` | `query.py`, `config/mongod.cfg` |
+| Excess privilege | Custom roles per collection and action | `admin.py` |
+| Bad data | `$jsonSchema` validator with `validationLevel: strict` | `schema.py` |
+| Duplicate record numbers (CWE-362) | Atomic counter and unique index | `counters.py`, `indexes.py` |
+| Slow or stuck queries | `maxTimeMS` on every read; 3-second server selection timeout | `repository.py`, `config.py` |
+| Untrusted grid filters | Grid filter model checked against columns, types and values | `filters.py` |
+| Spreadsheet formula injection (CWE-1236) | Text cells starting with `= + - @` are prefixed | `export.py` |
+| Clickjacking and content sniffing | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, strict referrer policy | `app/__init__.py` |
+| Secrets in logs | A log filter masks passwords and credentialed URIs | `logs.py` |
+| Vulnerable dependencies | Exact pins and `pip-audit --strict` in CI | `requirements.txt` |
 
-The indexes are not free: the full import takes about 720 ms with them against 430 ms without, and
-they use about 460 KB, which is why there are three of them and not one per column. Breed and
-outcome counts run as aggregation pipelines, so the unfiltered breed chart receives 548 bytes
-instead of 3.99 MB of records. [`docs/evidence/README.md`](docs/evidence/README.md) has every
-measurement and the command that reproduces it.
+### Measured results
 
-Version 2.5.0 replaces the Jupyter notebook with a standalone Dash app (findings D1 and D2):
-`python -m grazioso.app`, then open http://127.0.0.1:8050. It reads through the read-only
-dashboard account, pages, sorts and filters on the server (one page of ten rows per request),
-says "no animals match" and "database unavailable" in words, and offers a capped CSV download
-whose cells cannot run as spreadsheet formulas.
+From [`docs/evidence/README.md`](docs/evidence/README.md), produced by `python scripts/evidence.py`:
 
-![The dashboard with Water Rescue selected](docs/screenshots/dashboard-water-rescue.png)
+| Measure | CS 340 | Now |
+|---|---|---|
+| Documents examined per rescue query | 9,999 | 25, 19 and 32 (exactly the matches) |
+| Data sent to the browser at start-up | 4,466,980 bytes | 3,102 bytes for one page |
+| Data shipped to count breeds (all animals) | 3,551,693 bytes | 548 bytes |
+| Time to report a stopped database | 30.5 s, as an empty list | 3.1 s, as an error |
+| One injected `$where` filter | ran 26.1 s and returned all 10,000 records | refused before it is sent, and by the server |
+| Concurrent creates from 8 threads | 200 records, 32 distinct numbers | 120 records, 120 distinct numbers |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
-[`original/`](original/), unchanged except for the redacted lab password.
+The cost: importing the file takes about 470 ms with the three indexes against 360 ms without
+them, and the indexes use about 460 KB. Times vary from run to run on one machine (the injected
+filter has run from 26 s to 149 s); the counts of documents and keys examined do not.
+
+### Project layout
+
+```
+src/grazioso/       the package: config, logs, errors, repository (AnimalShelter), query, fields,
+                    schema, counters, indexes, analytics, explain, audit, rescue, filters, export,
+                    seed, admin, and app/ (the dashboard)
+tests/              pytest, against a real MongoDB
+scripts/            start_mongod.ps1, evidence.py
+config/mongod.cfg   the hardened server settings
+data/               the Austin Animal Center CSV
+docs/evidence/      measurements; docs/screenshots/ for this page
+original/           the CS 340 files, unchanged except the redacted password
+```
+
+### Known limitations
+
+- MongoDB runs as a single server, which has no multi-document transactions, so an audit entry is
+  written right after the change it records. If that second write fails, the error says the
+  change was saved but not audited.
+- The writer account can append any audit entry it likes; the log proves who changed records only
+  as far as the writer's password is protected.
+- The dashboard has no staff login of its own. It serves 127.0.0.1 only; to put it on a network,
+  run it behind a web server with TLS and single sign-on.
+- Map tiles come from OpenStreetMap's volunteer servers, which allow light use only.
+
+## Credits
+
+The CS 340 starter code, the Grazioso Salvare logo and the Austin Animal Center data set were
+provided by Southern New Hampshire University for CS 340. The rest is my work, built on Dash,
+AG Grid, Plotly and PyMongo.
