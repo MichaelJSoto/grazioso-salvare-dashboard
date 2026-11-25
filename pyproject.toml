@@ -1,0 +1,44 @@
+# Package metadata and the settings for pytest and Ruff.
+# Programmer: Michael Soto | Date: November 25, 2026 | Version: 2.0.0
+# Intent: one file that tells another developer how the project is built, linted and tested.
+# Decision: exact dependency versions live in requirements.txt, which CI audits, so this file only
+# names the packages; that keeps one reviewed source of truth for what is installed.
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grazioso-salvare-dashboard"
+version = "2.0.0"
+description = "A secured, validated and indexed MongoDB back end and dashboard for Grazioso Salvare."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Michael Soto" }]
+dependencies = ["pymongo", "python-dotenv"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+# Dash installs a pytest plugin for browser tests, which this project does not use.
+addopts = "-ra -p no:dash"
+markers = ["mongo: needs the MongoDB server from scripts/start_mongod.ps1 or the CI container"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["original"]
+
+[tool.ruff.lint]
+# pycodestyle, Pyflakes, import order, bugbear, pyupgrade, naming, simplify, the Bandit security
+# rules (S), so risky calls such as eval or a hard-coded password are flagged on every push, and
+# the missing-docstring rules (D1), so every module, class, function and test explains itself.
+# pydocstyle skips private and nested functions by design, so tests/test_headers.py checks those.
+select = ["E", "W", "F", "I", "B", "UP", "N", "SIM", "S", "D1"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest uses plain assert statements, and the tests build throwaway passwords on purpose.
+"tests/*" = ["S101", "S105", "S106"]

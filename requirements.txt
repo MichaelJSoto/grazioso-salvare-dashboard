@@ -1,0 +1,7 @@
+# Runtime dependencies, pinned to the exact versions the tests and the audit ran against.
+# Programmer: Michael Soto | Date: November 25, 2026 | Version: 2.0.0
+# Intent: anyone who installs this file gets the same driver and libraries that were tested.
+# Decision: exact pins instead of ranges, so an upgrade is a reviewed change that must pass
+# `pip-audit --strict` in CI rather than something that happens silently on the next install.
+pymongo==4.20.1
+python-dotenv==1.2.4

@@ -1,0 +1,8 @@
+# Development and CI dependencies: the runtime pins plus the test, lint and audit tools.
+# Programmer: Michael Soto | Date: November 25, 2026 | Version: 2.0.0
+# Intent: one install command gives a developer and CI the same tool versions.
+# Decision: the runtime file is included rather than copied, so a pin is changed in one place.
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.6
+pip-audit==2.10.1
