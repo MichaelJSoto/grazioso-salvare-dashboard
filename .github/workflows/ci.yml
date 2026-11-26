@@ -1,5 +1,5 @@
 # Continuous integration: lint, tests against a real MongoDB server, and a dependency audit.
-# Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.0.0
+# Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.2.0
 # Intent: no change reaches main unless the code is clean, every test passes against a MongoDB
 # server with authentication on, and no pinned package has a known vulnerability (finding D12).
 # Decision: MongoDB 9.0.2, the version installed on the development machine, runs in a Docker
@@ -64,7 +64,7 @@ jobs:
           docker run -d --name mongo -p 127.0.0.1:27018:27017 \
             -e MONGO_INITDB_ROOT_USERNAME=ci_root -e MONGO_INITDB_ROOT_PASSWORD="$ROOT_PASSWORD" \
             -e GLIBC_TUNABLES=glibc.pthread.rseq=1 \
-            mongo:9.0.2 --setParameter authenticationMechanisms=SCRAM-SHA-256
+            mongo:9.0.2 --noscripting --setParameter authenticationMechanisms=SCRAM-SHA-256
       - name: Create the owner account
         run: |
           python -m grazioso.admin wait --timeout 90

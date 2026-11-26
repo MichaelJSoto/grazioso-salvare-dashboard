@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.2.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -28,6 +28,13 @@ class ConfigError(GraziosoError):
 
 class InvalidRequestError(GraziosoError, ValueError):
     """The caller passed an argument the data layer refuses, before anything reaches MongoDB."""
+
+
+class InvalidQueryError(InvalidRequestError):
+    """A filter, projection, sort or change used a field, operator or value the allowlist refuses.
+
+    Raised before the request leaves Python, so an injected $where never reaches the server.
+    """
 
 
 class DataAccessError(GraziosoError):

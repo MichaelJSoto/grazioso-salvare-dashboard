@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.2.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -15,4 +15,4 @@ Decision:
     and reviewed on its own. The original files are kept unchanged in original/ for comparison.
 """
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"

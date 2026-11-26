@@ -25,5 +25,14 @@ Every create, update and delete is recorded in the insert-only `audit_log` colle
 account, the time, the lookup and the record numbers. `tests/test_privileges.py` checks this table
 against the server on every run.
 
+Version 2.2.0 closes the NoSQL injection path (finding D10) with two walls:
+
+1. Every filter, projection, sort, change and new record passes through the allowlist in
+   `grazioso/query.py`: known fields only, the comparison operators `$eq $ne $in $gt $gte $lt $lte`
+   only, values of each field's type only, with sizes capped. `$where`, `$function`, `$expr`,
+   `$regex` and `$or` are refused before anything is sent; `tests/test_query.py` holds 22 payloads.
+2. The server runs with `javascriptEnabled: false`, so even a client that skips this package and
+   logs in with a stolen dashboard password gets a refusal instead of running JavaScript.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
 [`original/`](original/), unchanged except for the redacted lab password.
