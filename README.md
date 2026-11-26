@@ -13,5 +13,17 @@ hard-coded password, printed errors and hand-built connection string:
 - The project runs its own MongoDB server with authentication on, and the tests run against it,
   locally and in CI (finding D12).
 
+Version 2.1.0 gives each program an account that can do only its own job (finding D11):
+
+| Account | Can | Cannot |
+|---|---|---|
+| `grazioso_dashboard` | read animals | change any record, read the audit log |
+| `grazioso_writer` | read, add, change and remove animals; append to the audit log | read, edit or delete the audit log; change accounts, collections or indexes |
+| `grazioso_owner` | manage accounts, collections and indexes; read the audit log | read or change any animal record |
+
+Every create, update and delete is recorded in the insert-only `audit_log` collection with the
+account, the time, the lookup and the record numbers. `tests/test_privileges.py` checks this table
+against the server on every run.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
 [`original/`](original/), unchanged except for the redacted lab password.

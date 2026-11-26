@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -16,9 +16,11 @@ Decision:
     produced an empty table. The connection settings arrive as a DbSettings object read from the
     environment, never as a password argument typed into a notebook (finding D8). Update and
     delete now change one document unless the caller asks for many, the reverse of CS 340's
-    default, because a mistaken lookup should cost one record, not thousands. Reads carry a
-    server-side time limit and a result cap, so one request cannot hold the server or the
-    browser hostage.
+    default, because a mistaken lookup should cost one record, not thousands; a change that
+    would touch more than MAX_RESULTS records is refused outright. Every change is written to
+    the audit log with the account that made it (version 2.1.0). What an account may do is
+    decided by the server's roles, not by this class: the dashboard's account simply has no
+    role that writes, so even a bug here cannot make it change a record.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from typing import Any
 from pymongo import MongoClient
 from pymongo.errors import ExecutionTimeout, OperationFailure, PyMongoError
 
+from grazioso import audit
 from grazioso.config import DbSettings, connect
 from grazioso.errors import DataAccessError, InvalidRequestError, PermissionDeniedError, QueryTimeoutError
 
@@ -45,16 +48,17 @@ AUTHENTICATION_FAILED = 18
 def translate_errors(action: str) -> Iterator[None]:
     """Turns driver exceptions raised inside the block into this package's exceptions.
 
-    One translator for every method states the rule once: a timeout is a QueryTimeoutError, a refused
-    role is PermissionDeniedError, and anything else from the driver is a DataAccessError. Each is
-    logged with the action that failed, so the log says "read failed", not only "error".
+    One translator for every method states the rule once: a timeout is a QueryTimeoutError, a
+    refused role is PermissionDeniedError, and anything else from the driver is a
+    DataAccessError. Each is logged with the action that failed, so the log says "read records
+    failed", not only "error".
     """
     try:
         yield
     except ExecutionTimeout as exc:
         LOG.error("%s stopped by the server time limit", action)
         raise QueryTimeoutError(
-            f"The {action} took too long and was stopped. Try a narrower filter."
+            f"The request to {action} took too long and was stopped. Try a narrower filter."
         ) from exc
     except OperationFailure as exc:
         if exc.code in (UNAUTHORIZED, AUTHENTICATION_FAILED):
@@ -71,8 +75,8 @@ class AnimalShelter:
     """CRUD operations for the animals collection in MongoDB."""
 
     DEFAULT_COLLECTION = "animals"
-    # The most documents one read may return. The dashboard asks for one page at a time; a
-    # report that needs more should page through, not pull the collection into memory.
+    # The most documents one read may return, and the most one update or delete may touch. The
+    # dashboard asks for one page at a time; a report that needs more should page through.
     MAX_RESULTS = 1000
 
     def __init__(
@@ -115,8 +119,8 @@ class AnimalShelter:
         self.close()
 
     # ---- Private helpers -------------------------------------------
-    # Kept from CS 340: they examine their arguments only and never touch the connection, so
-    # they can be tested without a live database.
+    # The first two are kept from CS 340: they examine their arguments only and never touch the
+    # connection, so they can be tested without a live database.
 
     @staticmethod
     def _require_dict(value: object, name: str, missing_message: str) -> None:
@@ -153,6 +157,52 @@ class AnimalShelter:
             )
         return update_data
 
+    @staticmethod
+    def _record_key(document: dict) -> int | str:
+        """Returns the number staff know a record by (rec_num), or its _id when it has none."""
+        rec_num = document.get("rec_num")
+        return rec_num if isinstance(rec_num, int) else str(document["_id"])
+
+    def _targets(self, query: dict, many: bool) -> list[dict]:
+        """Finds the _id and rec_num of each document a change will touch, before changing them.
+
+        Knowing the exact documents first is what lets the audit entry name them. Asking for one
+        more than MAX_RESULTS reveals an oversized change without counting the whole collection.
+        """
+        limit = self.MAX_RESULTS + 1 if many else 1
+        found = list(
+            self.collection.find(query, {"_id": 1, "rec_num": 1}, limit=limit).max_time_ms(
+                self._settings.query_timeout_ms
+            )
+        )
+        if len(found) > self.MAX_RESULTS:
+            raise InvalidRequestError(
+                f"This change would touch more than {self.MAX_RESULTS:,} records; narrow the lookup."
+            )
+        return found
+
+    def _audit(self, action: str, keys: list, count: int, **details: Any) -> None:
+        """Writes the audit entry for a change that has already succeeded.
+
+        If the server refuses the entry, the change is already saved, so the error says exactly
+        that instead of pretending nothing happened.
+        """
+        try:
+            audit.record(
+                self.database,
+                actor=self._settings.username,
+                action=action,
+                target=self.collection.name,
+                count=count,
+                ids=keys,
+                **details,
+            )
+        except PyMongoError as exc:
+            LOG.critical("%s of %d record(s) saved but NOT audited: %s", action, count, exc)
+            raise DataAccessError(
+                f"The {action} was saved, but its audit entry could not be written. Tell the administrator."
+            ) from exc
+
     # ---- CRUD ------------------------------------------------------
 
     def create(self, data: dict) -> str:
@@ -160,14 +210,16 @@ class AnimalShelter:
 
         Raises:
             InvalidRequestError: `data` is missing, empty or not a dictionary.
+            PermissionDeniedError: The account has no role that inserts.
             DataAccessError: The server failed or refused the insert.
         """
         self._require_dict(data, "data", "Nothing to save, because the data parameter is empty.")
         if not data:
             raise InvalidRequestError("Nothing to save, because the data parameter is empty.")
+        document = dict(data)
         with translate_errors("create a record"):
-            result = self.collection.insert_one(dict(data))
-        LOG.info("created a record in %s", self.collection.name)
+            result = self.collection.insert_one(document)
+        self._audit("create", [self._record_key(document)], 1)
         return str(result.inserted_id)
 
     def read(
@@ -211,10 +263,14 @@ class AnimalShelter:
         """Changes matching documents and returns how many were modified (the U in CRUD).
 
         modified_count, not matched_count: a document that already holds the new value counts as
-        matched and not modified, and the caller asked how many were changed.
+        matched and not modified, and the caller asked how many were changed. The documents are
+        found first and then changed by _id, so the audit entry lists exactly the records the
+        update was applied to.
 
         Raises:
-            InvalidRequestError: The query or the changes are missing, empty or malformed.
+            InvalidRequestError: The query or the changes are missing, empty, malformed, or would
+                touch more than MAX_RESULTS records.
+            PermissionDeniedError: The account has no role that updates.
             DataAccessError: The server failed or refused the update.
         """
         self._require_dict(query, "query", "A query dictionary is required to say what to change.")
@@ -225,11 +281,12 @@ class AnimalShelter:
             raise InvalidRequestError("Refusing to update every document; pass a lookup to narrow it.")
         changes = self._as_update_document(update_data)
         with translate_errors("update records"):
-            if many:
-                result = self.collection.update_many(query, changes)
-            else:
-                result = self.collection.update_one(query, changes)
-        LOG.info("updated %d record(s) in %s", result.modified_count, self.collection.name)
+            targets = self._targets(query, many)
+            if not targets:
+                return 0
+            result = self.collection.update_many({"_id": {"$in": [doc["_id"] for doc in targets]}}, changes)
+        keys = [self._record_key(doc) for doc in targets]
+        self._audit("update", keys, result.modified_count, lookup=query, changes=changes)
         return result.modified_count
 
     def delete(self, query: dict, *, many: bool = False) -> int:
@@ -239,7 +296,9 @@ class AnimalShelter:
         harmless there, but the same shorthand in a delete would empty the collection in one call.
 
         Raises:
-            InvalidRequestError: The query is missing or empty.
+            InvalidRequestError: The query is missing or empty, or would remove more than
+                MAX_RESULTS records.
+            PermissionDeniedError: The account has no role that deletes.
             DataAccessError: The server failed or refused the delete.
         """
         self._require_dict(query, "query", "A query dictionary is required to say what to remove.")
@@ -248,6 +307,10 @@ class AnimalShelter:
                 "Refusing to delete on an empty query, which would remove every record."
             )
         with translate_errors("delete records"):
-            result = self.collection.delete_many(query) if many else self.collection.delete_one(query)
-        LOG.info("deleted %d record(s) from %s", result.deleted_count, self.collection.name)
+            targets = self._targets(query, many)
+            if not targets:
+                return 0
+            result = self.collection.delete_many({"_id": {"$in": [doc["_id"] for doc in targets]}})
+        keys = [self._record_key(doc) for doc in targets]
+        self._audit("delete", keys, result.deleted_count, lookup=query)
         return result.deleted_count

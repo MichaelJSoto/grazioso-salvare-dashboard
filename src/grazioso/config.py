@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.0.0
+Version: 2.1.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -41,7 +41,10 @@ from grazioso.logs import register_secret
 LOG = logging.getLogger(__name__)
 
 PREFIX = "GRAZIOSO_"
-ROLES = ("owner", "app")
+# owner: manages accounts, collections and indexes; never reads or writes records.
+# writer: the import tool and any record change; can append to the audit log but not read it.
+# dashboard: reads the animals collection and nothing else.
+ROLES = ("owner", "writer", "dashboard")
 # The owner account is created in the admin database by `admin bootstrap`; application accounts
 # live in the database they work on, so a login is scoped to that database.
 OWNER_AUTH_SOURCE = "admin"
