@@ -1,0 +1,112 @@
+"""The breed chart and the location map, drawn with Plotly from the views' plain data.
+
+Programmer: Michael Soto
+Date: November 26, 2026
+Version: 2.5.0
+Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
+
+Intent:
+    Show which breeds make up the current view and where the selected animal was found, in
+    forms staff can read at a glance.
+
+Decision:
+    CS 340 drew a pie chart with up to ten slices, where slices of 4% and 5% cannot be told
+    apart. A horizontal bar chart sorted largest first compares lengths on one baseline, fits
+    long breed names on the left, and labels each bar with its count. One series needs one
+    color and no legend; the panel heading names it. The bar color, #2a78d6, passes the dataviz
+    palette checks against the white surface (3:1 or better). The map uses Plotly's built-in
+    MapLibre map with OpenStreetMap tiles instead of dash-leaflet, which would have added
+    fourteen packages to audit for one marker. The marker is the page's selection crimson, not the
+    chart's data blue, because it shows the animal chosen in the table.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import plotly.graph_objects as go
+
+DATA_COLOR = "#2a78d6"
+# The same crimson as --brand in style.css, the color the page keeps for what staff selected.
+SELECTED_COLOR = "#c9134b"
+INK = "#1d1d1f"
+MUTED = "#5f5f66"
+GRID = "#e8e6e1"
+FONT = "Segoe UI, system-ui, -apple-system, Roboto, Helvetica Neue, Arial, sans-serif"
+AUSTIN = {"lat": 30.4, "lon": -97.6}
+
+
+def _base_layout(height: int) -> dict[str, Any]:
+    """Shared layout: system font, no title, tight margins, transparent background."""
+    return {
+        "height": height,
+        "margin": {"l": 8, "r": 40, "t": 8, "b": 28},
+        "font": {"family": FONT, "size": 13, "color": INK},
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "hoverlabel": {"font": {"family": FONT, "size": 13}, "bgcolor": "#ffffff", "bordercolor": GRID},
+        "showlegend": False,
+    }
+
+
+def breed_figure(breeds: list[dict[str, Any]]) -> go.Figure:
+    """Draws the top breeds as horizontal bars, largest at the top, each labeled with its count."""
+    names = [row["breed"] for row in breeds]
+    counts = [row["animals"] for row in breeds]
+    figure = go.Figure(
+        go.Bar(
+            x=counts,
+            y=names,
+            orientation="h",
+            marker={"color": DATA_COLOR, "cornerradius": 4},
+            text=[f"{count:,}" for count in counts],
+            textposition="outside",
+            cliponaxis=False,
+            textfont={"color": INK},
+            hovertemplate="%{y}<br>%{x:,} animals<extra></extra>",
+        )
+    )
+    figure.update_layout(**_base_layout(max(160, 34 * len(names) + 40)), bargap=0.35)
+    figure.update_xaxes(
+        showgrid=True, gridcolor=GRID, zeroline=False, tickfont={"color": MUTED}, rangemode="tozero"
+    )
+    figure.update_yaxes(
+        autorange="reversed", automargin=True, ticks="", tickfont={"color": INK}, ticklabelstandoff=8
+    )
+    return figure
+
+
+def map_figure(row: dict[str, Any] | None) -> go.Figure:
+    """Places the selected animal on a street map, centered on it; with no row, shows Austin.
+
+    The figure always holds a map trace, empty when there is no row, because Plotly draws a map
+    only for a map trace; without one it falls back to empty chart axes.
+    """
+    lat: list[float] = []
+    lon: list[float] = []
+    text: list[str] = []
+    center, zoom = AUSTIN, 9
+    if (
+        row
+        and isinstance(row.get("location_lat"), (int, float))
+        and isinstance(row.get("location_long"), (int, float))
+    ):
+        name = row.get("name") or "No name on file"
+        lat, lon = [row["location_lat"]], [row["location_long"]]
+        text = [f"<b>{name}</b><br>{row.get('breed', '')}<br>Record {row.get('rec_num', '')}"]
+        center, zoom = {"lat": row["location_lat"], "lon": row["location_long"]}, 11
+    figure = go.Figure(
+        go.Scattermap(
+            lat=lat,
+            lon=lon,
+            mode="markers",
+            marker={"size": 18, "color": SELECTED_COLOR},
+            text=text,
+            hovertemplate="%{text}<extra></extra>",
+        )
+    )
+    figure.update_layout(
+        **_base_layout(300), map={"style": "open-street-map", "center": center, "zoom": zoom}
+    )
+    figure.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
+    return figure

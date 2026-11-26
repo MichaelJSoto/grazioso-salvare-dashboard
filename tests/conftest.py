@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -33,6 +33,7 @@ from grazioso.config import DbSettings, connect, load_env_file, load_settings
 from grazioso.errors import GraziosoError
 from grazioso.fields import breed_tokens
 from grazioso.repository import AnimalShelter
+from grazioso.seed import DEFAULT_CSV, seed
 
 TEST_DB = os.environ.get("GRAZIOSO_TEST_DATABASE", "aac_test")
 REQUIRE_MONGO = os.environ.get("GRAZIOSO_REQUIRE_MONGO") == "1"
@@ -120,3 +121,16 @@ def dashboard_shelter(accounts: dict[str, tuple[str, str]]) -> Iterator[AnimalSh
     """An AnimalShelter logged in as the read-only dashboard account."""
     with AnimalShelter(settings_for(*accounts["dashboard"])) as shelter:
         yield shelter
+
+
+@pytest.fixture(scope="module")
+def loaded(accounts) -> Iterator[tuple[AnimalShelter, AnimalShelter]]:
+    """Imports the shelter file into the scratch database and yields (writer, dashboard) shelters."""
+    writer = AnimalShelter(settings_for(*accounts["writer"]))
+    dashboard = AnimalShelter(settings_for(*accounts["dashboard"]))
+    writer.collection.delete_many({})
+    seed(writer.database, DEFAULT_CSV, writer._settings.username)
+    yield writer, dashboard
+    writer.collection.delete_many({})
+    writer.close()
+    dashboard.close()

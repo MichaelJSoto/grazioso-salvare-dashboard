@@ -10,12 +10,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grazioso-salvare-dashboard"
-version = "2.4.0"
+version = "2.5.0"
 description = "A secured, validated and indexed MongoDB back end and dashboard for Grazioso Salvare."
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Michael Soto" }]
-dependencies = ["pymongo", "python-dotenv"]
+dependencies = ["dash", "dash-ag-grid", "plotly", "pymongo", "python-dotenv"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,8 +1,8 @@
 """Checks the file headers and the docstring on every function, method, class and test.
 
 Programmer: Michael Soto
-Date: November 25, 2026
-Version: 2.0.0
+Date: November 26, 2026
+Version: 2.5.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -15,7 +15,9 @@ Decision:
     because the CS 340 files are kept as they were submitted. Ruff's D1 rules already require
     docstrings on public definitions, but pydocstyle skips private (_name) and nested functions by
     design, so the docstring check walks the syntax tree with the standard library's ast module.
-    It is checked on a sample of its own first, so it cannot pass by finding nothing.
+    It is checked on a sample of its own first, so it cannot pass by finding nothing. The
+    dashboard's stylesheet and browser script (version 2.5.0) are code too, so they are checked
+    for the header like the Python files.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = ("Programmer: Michael Soto", "Date:", "Version:", "Intent:", "Decision:")
 SKIP = {"original", ".git", ".venv", "__pycache__", "build", "docs"}
-PATTERNS = ("*.py", "*.toml", "*.yml", "*.cfg", "*.ps1", "requirements*.txt")
+PATTERNS = ("*.py", "*.toml", "*.yml", "*.cfg", "*.ps1", "*.css", "*.js", "requirements*.txt")
 FILES = sorted(
     path
     for pattern in PATTERNS
@@ -55,13 +57,14 @@ def missing_docstrings(source: str) -> tuple[int, list[str]]:
 
 
 def test_the_check_found_the_project_files():
-    """The file search reaches the package, the server config, the start script, CI and the pins.
+    """The file search reaches the package, the server config, the start script, CI, the pins and
+    the dashboard's stylesheet and script.
 
     Without this, the header test could pass by checking nothing.
     """
     names = {path.name for path in FILES}
     expected = {"config.py", "repository.py", "admin.py", "mongod.cfg", "start_mongod.ps1", "ci.yml"}
-    assert expected | {"requirements.txt", "pyproject.toml"} <= names
+    assert expected | {"requirements.txt", "pyproject.toml", "style.css", "grid.js"} <= names
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
