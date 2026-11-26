@@ -46,5 +46,23 @@ Version 2.3.0 makes the database refuse bad data and duplicate record numbers:
 - New record numbers come from an atomic counter, backed by a unique index on `rec_num`
   (finding D6). Eight threads creating 120 records at once get 120 different numbers.
 
+Version 2.4.0 makes the rescue queries indexed and moves the counting to the server (finding D3).
+CS 340 matched breeds with an unanchored regular expression, which scans everything. Each record
+now stores its breed parts (`breed_tokens`), so an exact `$in` finds the purebred, the mix and the
+cross through the `rescue_filter` index, chosen with MongoDB's Equality, Sort, Range guideline.
+The same animals come back for every profile (25, 19 and 32), and `explain()` shows the change:
+
+| Profile | CS 340 regex | Now |
+|---|---|---|
+| Water Rescue | 9,999 documents examined | 25 documents, 29 index keys |
+| Mountain or Wilderness Rescue | 9,999 documents examined | 19 documents, 26 index keys |
+| Disaster or Individual Tracking | 9,999 documents examined | 32 documents, 39 index keys |
+
+The indexes are not free: the full import takes about 720 ms with them against 430 ms without, and
+they use about 460 KB, which is why there are three of them and not one per column. Breed and
+outcome counts run as aggregation pipelines, so the unfiltered breed chart receives 548 bytes
+instead of 3.99 MB of records. [`docs/evidence/README.md`](docs/evidence/README.md) has every
+measurement and the command that reproduces it.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set it up and run the tests. The CS 340 files are in
 [`original/`](original/), unchanged except for the redacted lab password.

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.4.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -42,7 +42,7 @@ from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import AutoReconnect, ConnectionFailure, OperationFailure, PyMongoError
 
-from grazioso import audit, counters, schema
+from grazioso import audit, counters, indexes, schema
 from grazioso.config import DEFAULT_ENV_FILE, PREFIX, connect, load_env_file, load_settings
 from grazioso.errors import ConfigError, GraziosoError
 from grazioso.logs import configure_logging, register_secret
@@ -197,7 +197,7 @@ def ensure_collection(db: Database, name: str, validator: dict | None = None) ->
 
 
 def prepare_database(client: MongoClient, database: str) -> None:
-    """Creates the collections with their validators, the unique rec_num index and the custom roles.
+    """Creates the collections with their validators, the indexes and the custom roles.
 
     Safe to rerun: each step creates what is missing and refreshes what exists. The animals
     validator (version 2.3.0, finding D7) is attached with validationLevel "strict", so it also
@@ -207,7 +207,7 @@ def prepare_database(client: MongoClient, database: str) -> None:
     ensure_collection(db, "animals", schema.animals_validator())
     ensure_collection(db, counters.COLLECTION)
     ensure_collection(db, audit.COLLECTION, audit.VALIDATOR)
-    counters.ensure_unique_index(db)
+    indexes.ensure_indexes(db)
     for role, privileges in role_privileges(database).items():
         upsert_role(db, role, privileges)
     client.admin.command("grantRolesToUser", OWNER_USER, roles=[{"role": "auditReader", "db": database}])

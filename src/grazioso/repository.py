@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.4.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -25,7 +25,8 @@ Decision:
     2.2.0, finding D10), because this module serves any client, and a safe dashboard does not
     make an unsafe caller safe. New records get their number from the atomic counter, and a
     record the server's validator refuses comes back as ValidationFailedError with the broken
-    rules named (version 2.3.0, findings D6 and D7).
+    rules named (version 2.3.0, findings D6 and D7). Breed and outcome counts are computed by
+    aggregation pipelines on the server (version 2.4.0), so only totals cross the network.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, ExecutionTimeout, OperationFailure, PyMongoError, WriteError
 
 from grazioso import audit, counters
+from grazioso.analytics import breed_counts_pipeline, outcome_counts_pipeline
 from grazioso.config import DbSettings, connect
 from grazioso.errors import (
     DataAccessError,
@@ -255,6 +257,26 @@ class AnimalShelter:
         mongo_filter = build_query(query)
         with translate_errors("count records"):
             return self.collection.count_documents(mongo_filter, maxTimeMS=self._settings.query_timeout_ms)
+
+    def breed_counts(self, query: dict, top: int = 10) -> dict[str, Any]:
+        """Returns the `top` breeds among the records matching `query`, with the totals.
+
+        The result is {"top": [{"breed", "animals"}, ...], "breeds": distinct breeds, "animals":
+        matching records}, computed by one aggregation on the server.
+        """
+        if not 1 <= top <= 50:
+            raise InvalidRequestError("top must be 1 to 50.")
+        pipeline = breed_counts_pipeline(build_query(query), top)
+        with translate_errors("count breeds"):
+            (result,) = self.collection.aggregate(pipeline, maxTimeMS=self._settings.query_timeout_ms)
+        totals = result["totals"][0] if result["totals"] else {"breeds": 0, "animals": 0}
+        return {"top": result["top"], "breeds": totals["breeds"], "animals": totals["animals"]}
+
+    def outcome_counts(self, query: dict) -> list[dict[str, Any]]:
+        """Returns [{"outcome", "animals"}, ...] for the records matching `query`, largest first."""
+        pipeline = outcome_counts_pipeline(build_query(query))
+        with translate_errors("count outcomes"):
+            return list(self.collection.aggregate(pipeline, maxTimeMS=self._settings.query_timeout_ms))
 
     def update(self, query: dict, update_data: dict, *, many: bool = False) -> int:
         """Changes matching documents and returns how many were modified (the U in CRUD).
