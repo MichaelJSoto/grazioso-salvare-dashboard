@@ -17,8 +17,13 @@ python -m pip install -e . --no-deps
 .\scripts\start_mongod.ps1             # starts the project's own server on 127.0.0.1:27018
 python -m grazioso.admin bootstrap     # once: creates the owner account, saves it to .env
 python -m grazioso.admin setup         # creates the application accounts, saves them to .env
+python -m grazioso.seed                # imports the shelter data as the writer account
+python -m grazioso.app                 # the dashboard on http://127.0.0.1:8050
 python -m pytest
 ```
+
+`python scripts/evidence.py` remeasures everything in `docs/evidence/` (about four minutes; it
+uses the scratch test database, so do not run it while the tests run).
 
 `.env` holds every database password. It is ignored by Git and must never be committed or pasted
 into an issue. Run `python -m grazioso.admin setup` again to rotate the application passwords.

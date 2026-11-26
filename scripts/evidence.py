@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.1
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -51,6 +51,7 @@ import pymongo
 from pymongo import MongoClient
 
 from grazioso import __version__, admin
+from grazioso.app.views import table_view
 from grazioso.config import DbSettings, connect, load_env_file, load_settings
 from grazioso.errors import DataAccessError
 from grazioso.explain import explain_find
@@ -64,15 +65,8 @@ OUT = ROOT / "docs" / "evidence"
 # The scratch database the owner may manage (the tests use it too; do not run both at once).
 DATABASE = os.environ.get("GRAZIOSO_TEST_DATABASE", "aac_test")
 REFERENCE_PORT = 27019
-TABLE_FIELDS = [
-    "rec_num",
-    "name",
-    "animal_type",
-    "breed",
-    "sex_upon_outcome",
-    "age_upon_outcome",
-    "outcome_type",
-]
+# CS 340 never had breed_tokens, so the "before" payloads leave it out rather than inflate them.
+CS340_FIELDS = {"_id": 0, "breed_tokens": 0}
 
 
 def median_ms(action, runs: int) -> float:
@@ -182,15 +176,16 @@ def measure_main(runs: int) -> dict[str, Any]:
 
         # Write cost of the indexes.
         results["write_cost"] = {
-            "import_ms_no_secondary_indexes": import_ms(owner, writer, with_indexes=False, runs=3),
-            "import_ms_with_indexes": import_ms(owner, writer, with_indexes=True, runs=3),
+            "import_ms_no_secondary_indexes": import_ms(owner, writer, with_indexes=False, runs=7),
+            "import_ms_with_indexes": import_ms(owner, writer, with_indexes=True, runs=7),
             "index_bytes": index_sizes(owner),
             "indexes": sorted(INDEXES),
         }
 
         # Paging: what CS 340 sent to the browser at start-up against one page now.
-        everything = list(dashboard.collection.find({}, {"_id": 0}))
-        page = dashboard.read({}, {**{f: 1 for f in TABLE_FIELDS}, "_id": 0}, sort=[("rec_num", 1)], limit=10)
+        # The page is exactly what the dashboard's grid receives: its row fields, formatted.
+        everything = list(dashboard.collection.find({}, CS340_FIELDS))
+        page = table_view(dashboard, "reset", 0, 10, [], {}).rows
         results["paging"] = {
             "cs340_startup_records": len(everything),
             "cs340_startup_json_bytes": json_bytes(everything),
@@ -202,7 +197,7 @@ def measure_main(runs: int) -> dict[str, Any]:
         aggregation: dict[str, Any] = {}
         for key in ["reset", *RESCUE_PROFILES]:
             match = rescue_filter(key)
-            shipped = list(dashboard.collection.find(match, {"_id": 0}))
+            shipped = list(dashboard.collection.find(match, CS340_FIELDS))
             counted = Counter(doc["breed"] for doc in shipped)
             server = dashboard.breed_counts(match, top=10)
             if server["animals"] != sum(counted.values()):
@@ -212,7 +207,7 @@ def measure_main(runs: int) -> dict[str, Any]:
                 "client_side_bytes": bson_bytes(shipped),
                 "server_side_bytes": len(bson.encode(server)),
                 "ms_client_side": median_ms(
-                    lambda m=match: list(dashboard.collection.find(m, {"_id": 0})), runs
+                    lambda m=match: list(dashboard.collection.find(m, CS340_FIELDS)), runs
                 ),
                 "ms_server_side": median_ms(lambda m=match: dashboard.breed_counts(m), runs),
             }
