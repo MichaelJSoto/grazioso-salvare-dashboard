@@ -1,0 +1,86 @@
+# Continuous integration: lint, tests against a real MongoDB server, and a dependency audit.
+# Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.0.0
+# Intent: no change reaches main unless the code is clean, every test passes against a MongoDB
+# server with authentication on, and no pinned package has a known vulnerability (finding D12).
+# Decision: MongoDB 9.0.2, the version installed on the development machine, runs in a Docker
+# container started by a step rather than a services block, because a services block cannot pass
+# mongod its command-line options. The container's root password is random per run and masked in
+# the log; admin bootstrap then creates the narrow owner account exactly as it does on a laptop.
+# GRAZIOSO_REQUIRE_MONGO=1 makes a missing server fail the run instead of skipping the tests.
+# The official image sets GLIBC_TUNABLES=glibc.pthread.rseq=0 so that tcmalloc, MongoDB's memory
+# allocator, can use the kernel's restartable sequences (rseq). On Linux 6.19 and newer, which the
+# ubuntu-26.04 runner has, that use is faulty (MongoDB ticket SERVER-121912) and mongod 9.0.2
+# refuses to start. Setting rseq=1 gives rseq back to the C library, so tcmalloc falls back to its
+# slower per-thread caches and the server starts. The GLIBC_TUNABLES line can be removed once a
+# MongoDB release with the tcmalloc fix is pinned.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lint tools
+        run: python -m pip install ruff==0.17.6
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GRAZIOSO_MONGO_HOST: 127.0.0.1
+      GRAZIOSO_MONGO_PORT: "27018"
+      GRAZIOSO_REQUIRE_MONGO: "1"
+      GRAZIOSO_ENV_FILE: ${{ github.workspace }}/.env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e . --no-deps
+      - name: Start MongoDB 9.0.2 with authentication on
+        run: |
+          ROOT_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+          echo "::add-mask::$ROOT_PASSWORD"
+          echo "GRAZIOSO_ROOT_USER=ci_root" >> "$GITHUB_ENV"
+          echo "GRAZIOSO_ROOT_PASSWORD=$ROOT_PASSWORD" >> "$GITHUB_ENV"
+          docker run -d --name mongo -p 127.0.0.1:27018:27017 \
+            -e MONGO_INITDB_ROOT_USERNAME=ci_root -e MONGO_INITDB_ROOT_PASSWORD="$ROOT_PASSWORD" \
+            -e GLIBC_TUNABLES=glibc.pthread.rseq=1 \
+            mongo:9.0.2 --setParameter authenticationMechanisms=SCRAM-SHA-256
+      - name: Create the owner account
+        run: |
+          python -m grazioso.admin wait --timeout 90
+          sleep 3
+          python -m grazioso.admin bootstrap
+      - name: Run the test suite
+        run: python -m pytest -q
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pip-audit
+        run: python -m pip install pip-audit==2.10.1
+      - name: Audit pinned runtime dependencies
+        run: pip-audit --strict -r requirements.txt

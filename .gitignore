@@ -1,0 +1,17 @@
+# Secrets. Every database password lives in .env, which is never committed (finding D8).
+.env
+.env.*
+!.env.example
+# Python caches, builds and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# Local MongoDB data and logs, if someone points the start script inside the repo
+mongo-data/
+*.log
+.ipynb_checkpoints/
