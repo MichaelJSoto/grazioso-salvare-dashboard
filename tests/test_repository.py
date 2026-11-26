@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -28,12 +28,12 @@ from grazioso.config import connect
 from grazioso.errors import DataAccessError, InvalidRequestError, PermissionDeniedError, QueryTimeoutError
 from grazioso.repository import AnimalShelter, translate_errors
 
-from .conftest import TEST_DB, settings_for
+from .conftest import TEST_DB, animal, settings_for
 
 pytestmark = pytest.mark.mongo
 
 DOGS = [
-    {"rec_num": n, "animal_id": f"A{700000 + n}", "animal_type": "Dog", "breed": breed, "name": name}
+    animal(rec_num=n, animal_id=f"A{700000 + n}", breed=breed, name=name)
     for n, breed, name in [
         (1, "Labrador Retriever Mix", "Rosa"),
         (2, "Beagle", "Max"),
@@ -44,10 +44,15 @@ DOGS = [
 
 def test_create_then_read_round_trip(writer_shelter):
     """A created record can be read back by a lookup, with _id left out by the projection."""
-    new_id = writer_shelter.create(DOGS[0])
-    assert len(new_id) == 24  # an ObjectId as hex text
-    found = writer_shelter.read({"animal_id": "A700001"}, {"_id": 0})
-    assert found == [DOGS[0]]
+    assert writer_shelter.create(DOGS[0]) == 1
+    (found,) = writer_shelter.read({"animal_id": "A700001"}, {"_id": 0})
+    assert {key: found[key] for key in ("rec_num", "breed", "name")} == {
+        "rec_num": 1,
+        "breed": DOGS[0]["breed"],
+        "name": "Rosa",
+    }
+    assert found["breed_tokens"] == ["Labrador Retriever"]
+    assert found["datetime"].year == 2017
 
 
 def test_read_pages_and_sorts_on_the_server(writer_shelter):
@@ -63,8 +68,8 @@ def test_update_changes_one_record_unless_many_is_asked_for(writer_shelter):
     """The default is one record, the reverse of CS 340, so a broad lookup cannot change thousands."""
     for dog in DOGS:
         writer_shelter.create(dog)
-    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}) == 1
-    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Adoption"}, many=True) == 2
+    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Transfer"}) == 1
+    assert writer_shelter.update({"animal_type": "Dog"}, {"outcome_type": "Transfer"}, many=True) == 2
 
 
 def test_delete_refuses_an_empty_lookup(writer_shelter):

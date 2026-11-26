@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.2.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -23,7 +23,9 @@ Decision:
     role that writes, so even a bug here cannot make it change a record. Every filter, change
     and new record passes through the allowlist in grazioso.query before it is sent (version
     2.2.0, finding D10), because this module serves any client, and a safe dashboard does not
-    make an unsafe caller safe.
+    make an unsafe caller safe. New records get their number from the atomic counter, and a
+    record the server's validator refuses comes back as ValidationFailedError with the broken
+    rules named (version 2.3.0, findings D6 and D7).
 """
 
 from __future__ import annotations
@@ -34,16 +36,25 @@ from contextlib import contextmanager
 from typing import Any
 
 from pymongo import MongoClient
-from pymongo.errors import ExecutionTimeout, OperationFailure, PyMongoError
+from pymongo.errors import DuplicateKeyError, ExecutionTimeout, OperationFailure, PyMongoError, WriteError
 
-from grazioso import audit
+from grazioso import audit, counters
 from grazioso.config import DbSettings, connect
-from grazioso.errors import DataAccessError, InvalidRequestError, PermissionDeniedError, QueryTimeoutError
+from grazioso.errors import (
+    DataAccessError,
+    DuplicateRecordError,
+    InvalidRequestError,
+    PermissionDeniedError,
+    QueryTimeoutError,
+    ValidationFailedError,
+)
 from grazioso.query import build_query, build_update, check_document, check_projection, check_sort
+from grazioso.schema import explain_rejection
 
 LOG = logging.getLogger(__name__)
 
 # MongoDB error codes this module turns into friendlier exceptions.
+DOCUMENT_VALIDATION_FAILURE = 121
 UNAUTHORIZED = 13
 AUTHENTICATION_FAILED = 18
 
@@ -52,13 +63,24 @@ AUTHENTICATION_FAILED = 18
 def translate_errors(action: str) -> Iterator[None]:
     """Turns driver exceptions raised inside the block into this package's exceptions.
 
-    One translator for every method states the rule once: a timeout is a QueryTimeoutError, a
-    refused role is PermissionDeniedError, and anything else from the driver is a
-    DataAccessError. Each is logged with the action that failed, so the log says "read records
+    One translator for every method states the rule once: a taken record number is a
+    DuplicateRecordError, a validator refusal is a ValidationFailedError, a timeout is a
+    QueryTimeoutError, a refused role is PermissionDeniedError, and anything else from the
+    driver is a DataAccessError. Each is logged with the action that failed, so the log says "read records
     failed", not only "error".
     """
     try:
         yield
+    except DuplicateKeyError as exc:
+        LOG.warning("%s refused: duplicate key %s", action, (exc.details or {}).get("keyValue"))
+        raise DuplicateRecordError("That record number is already taken.") from exc
+    except WriteError as exc:
+        if exc.code != DOCUMENT_VALIDATION_FAILURE:
+            LOG.error("%s failed on the server: %s", action, exc)
+            raise DataAccessError(f"The database could not {action}.") from exc
+        reason = explain_rejection((exc.details or {}).get("errInfo"))
+        LOG.warning("%s refused by the validator: %s", action, reason)
+        raise ValidationFailedError(f"The database refused the record: {reason}.") from exc
     except ExecutionTimeout as exc:
         LOG.error("%s stopped by the server time limit", action)
         raise QueryTimeoutError(
@@ -174,19 +196,27 @@ class AnimalShelter:
 
     # ---- CRUD ------------------------------------------------------
 
-    def create(self, data: dict) -> str:
-        """Inserts one document and returns its new _id as a string (the C in CRUD).
+    def create(self, data: dict) -> int:
+        """Inserts one record and returns its record number (the C in CRUD).
+
+        A record without a rec_num gets the next number from the atomic counter, so two writers
+        saving at the same moment can never receive the same number (finding D6). The server's
+        validator checks the record before it is saved (finding D7).
 
         Raises:
             InvalidQueryError: `data` is empty, or holds an unknown field or a wrongly typed value.
+            ValidationFailedError: The server's validator refused the record; the rules are named.
+            DuplicateRecordError: The record number is already taken.
             PermissionDeniedError: The account has no role that inserts.
-            DataAccessError: The server failed or refused the insert.
+            DataAccessError: The server failed.
         """
         document = check_document(data)
         with translate_errors("create a record"):
-            result = self.collection.insert_one(document)
-        self._audit("create", [self._record_key(document)], 1)
-        return str(result.inserted_id)
+            if "rec_num" not in document:
+                document["rec_num"] = counters.next_rec_num(self.database)
+            self.collection.insert_one(document)
+        self._audit("create", [document["rec_num"]], 1)
+        return document["rec_num"]
 
     def read(
         self,

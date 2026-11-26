@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.2.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -35,6 +35,14 @@ class InvalidQueryError(InvalidRequestError):
 
     Raised before the request leaves Python, so an injected $where never reaches the server.
     """
+
+
+class ValidationFailedError(InvalidRequestError):
+    """The server's $jsonSchema validator refused a record; the message names each broken rule."""
+
+
+class DuplicateRecordError(InvalidRequestError):
+    """The record number is already taken, so the unique index refused the insert."""
 
 
 class DataAccessError(GraziosoError):

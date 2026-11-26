@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.2.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -140,8 +140,13 @@ def test_updates_may_only_set_or_unset_writable_fields():
 
 
 def test_new_records_may_hold_only_known_fields():
-    """A new record with an unknown or $-prefixed field is refused before the insert."""
-    assert check_document({"animal_id": "A1", "breed": "Beagle"}) == {"animal_id": "A1", "breed": "Beagle"}
-    for record in ({"$where": "1"}, {"is_admin": True}, {"breed": 7}, {}):
+    """A record with an unknown or $-prefixed field is refused; its breed parts are derived, not accepted."""
+    checked = check_document({"animal_id": "A1", "breed": "Beagle Mix/Basset Hound"})
+    assert checked == {
+        "animal_id": "A1",
+        "breed": "Beagle Mix/Basset Hound",
+        "breed_tokens": ["Beagle", "Basset Hound"],
+    }
+    for record in ({"$where": "1"}, {"is_admin": True}, {"breed": 7}, {}, {"breed_tokens": ["Beagle"]}):
         with pytest.raises(InvalidQueryError):
             check_document(record)

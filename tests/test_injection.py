@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.2.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -25,6 +25,8 @@ from pymongo.errors import OperationFailure
 
 from grazioso.errors import InvalidQueryError
 
+from .conftest import animal
+
 pytestmark = pytest.mark.mongo
 
 SLEEPER = {"$where": "sleep(5000) || true"}
@@ -33,7 +35,7 @@ FUNCTION = {"$expr": {"$function": {"body": "function(){ return true; }", "args"
 
 def test_shelter_refuses_the_payload_before_sending_it(dashboard_shelter, writer_shelter):
     """read(), count(), update() and delete() all refuse $where without contacting the server."""
-    writer_shelter.create({"rec_num": 1, "animal_id": "A700001", "breed": "Beagle"})
+    writer_shelter.create(animal(rec_num=1, animal_id="A700001", breed="Beagle"))
     for call in (
         lambda: dashboard_shelter.read(SLEEPER),
         lambda: dashboard_shelter.count(SLEEPER),
@@ -49,7 +51,7 @@ def test_shelter_refuses_the_payload_before_sending_it(dashboard_shelter, writer
 @pytest.mark.parametrize("payload", [SLEEPER, FUNCTION], ids=["$where", "$function"])
 def test_server_refuses_javascript_even_from_the_raw_driver(dashboard_shelter, writer_shelter, payload):
     """With javascriptEnabled false, the server refuses $where and $function in well under a second."""
-    writer_shelter.create({"rec_num": 2, "animal_id": "A700002", "breed": "Beagle"})
+    writer_shelter.create(animal(rec_num=2, animal_id="A700002", breed="Beagle"))
     raw = dashboard_shelter.collection
     start = time.perf_counter()
     with pytest.raises(OperationFailure) as refused:

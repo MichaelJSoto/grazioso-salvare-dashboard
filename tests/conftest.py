@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.3.0
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from datetime import datetime
+from typing import Any
 
 import pytest
 from pymongo import MongoClient
@@ -29,12 +31,45 @@ from pymongo import MongoClient
 from grazioso import admin
 from grazioso.config import DbSettings, connect, load_env_file, load_settings
 from grazioso.errors import GraziosoError
+from grazioso.fields import breed_tokens
 from grazioso.repository import AnimalShelter
 
 TEST_DB = os.environ.get("GRAZIOSO_TEST_DATABASE", "aac_test")
 REQUIRE_MONGO = os.environ.get("GRAZIOSO_REQUIRE_MONGO") == "1"
 
 load_env_file()
+
+
+def animal(**overrides: Any) -> dict[str, Any]:
+    """Returns a complete, valid record for AnimalShelter.create(), with any field overridden.
+
+    Since version 2.3.0 the server's validator refuses partial records, so every test builds its
+    records here and changes only the fields it is about.
+    """
+    record: dict[str, Any] = {
+        "animal_id": "A700000",
+        "name": "Rosa",
+        "animal_type": "Dog",
+        "breed": "Labrador Retriever Mix",
+        "color": "Black",
+        "sex_upon_outcome": "Intact Female",
+        "age_upon_outcome": "1 year",
+        "age_upon_outcome_in_weeks": 52.0,
+        "date_of_birth": datetime(2016, 1, 1),
+        "datetime": datetime(2017, 1, 1, 9, 30),
+        "outcome_type": "Adoption",
+        "location_lat": 30.5,
+        "location_long": -97.5,
+    }
+    record.update(overrides)
+    return record
+
+
+def raw_animal(rec_num: int, **overrides: Any) -> dict[str, Any]:
+    """Returns a valid record for a raw driver insert, which must carry rec_num and breed_tokens itself."""
+    record = animal(rec_num=rec_num, **overrides)
+    record["breed_tokens"] = breed_tokens(record["breed"])
+    return record
 
 
 @pytest.fixture(scope="session")
