@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.2
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -68,8 +68,9 @@ def translate_errors(action: str) -> Iterator[None]:
     One translator for every method states the rule once: a taken record number is a
     DuplicateRecordError, a validator refusal is a ValidationFailedError, a timeout is a
     QueryTimeoutError, a refused role is PermissionDeniedError, and anything else from the
-    driver is a DataAccessError. Each is logged with the action that failed, so the log says "read records
-    failed", not only "error".
+    driver is a DataAccessError. Each is logged with the action that failed and the server's
+    details, so the log says "read records failed" and why; the exception's own message never
+    carries the server's text, because callers show it to people.
     """
     try:
         yield
@@ -92,8 +93,11 @@ def translate_errors(action: str) -> Iterator[None]:
         if exc.code in (UNAUTHORIZED, AUTHENTICATION_FAILED):
             LOG.warning("%s refused: the account lacks the required role (%s)", action, exc.code)
             raise PermissionDeniedError(f"This account is not allowed to {action}.") from exc
+        # The server's own message can name databases, collections and query details, so it
+        # goes to the log only; the exception a caller may show to a person stays generic
+        # (CWE-209, found in the version 2.5.1 security review).
         LOG.error("%s failed on the server: %s", action, exc)
-        raise DataAccessError(f"The database could not {action}: {exc.details or exc}") from exc
+        raise DataAccessError(f"The database could not {action}.") from exc
     except PyMongoError as exc:
         LOG.error("%s failed: database unavailable (%s)", action, exc)
         raise DataAccessError("The database is unavailable. Try again in a minute.") from exc

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.0
+Version: 2.5.2
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -30,8 +30,9 @@ import warnings
 import pytest
 from pymongo import MongoClient
 
-from grazioso.app import SECURITY_HEADERS, create_app
+from grazioso.app import SECURITY_HEADERS, create_app, host_name
 from grazioso.app.callbacks import ShelterProvider, breed_caption, outcomes_panel, selected_panel
+from grazioso.app.figures import breed_figure, map_figure
 from grazioso.app.layout import build_grid, build_results, column_defs
 from grazioso.app.views import (
     GRID_COLUMNS,
@@ -43,6 +44,7 @@ from grazioso.app.views import (
     empty_status,
     export_filename,
     export_view,
+    failure_status,
     name_note,
     outcome_note,
     profile_note,
@@ -51,6 +53,7 @@ from grazioso.app.views import (
     summary_view,
     table_view,
 )
+from grazioso.errors import DataAccessError, PermissionDeniedError, QueryTimeoutError
 from grazioso.filters import MAX_TEXT
 from grazioso.repository import AnimalShelter
 
@@ -361,3 +364,48 @@ def test_export_is_capped_and_named(loaded):
     assert capped.text == "Downloaded the first 1,000 of 9,999 records; narrow the filters for the rest."
     assert export_filename("disaster") == "grazioso-disaster-candidates.csv"
     assert export_filename("reset") == "grazioso-all-animals.csv"
+
+
+@pytest.mark.parametrize("host", ["localhost", "localhost:8050", "127.0.0.1:8050", "[::1]:8050"])
+def test_this_machine_is_served(host):
+    """Requests addressed to this machine by name or address are answered (version 2.5.2)."""
+    client = create_app(ShelterProvider(lambda: None)).server.test_client()
+    assert client.get("/", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", ["attacker.example", "attacker.example:8050", "127.0.0.1.attacker.example"])
+def test_other_host_names_are_refused(host):
+    """DNS rebinding sends the attacker's name in the Host header; the page and the callbacks refuse it."""
+    client = create_app(ShelterProvider(lambda: None)).server.test_client()
+    assert client.get("/", headers={"Host": host}).status_code == 400
+    assert client.post("/_dash-update-component", json={}, headers={"Host": host}).status_code == 400
+
+
+def test_host_name_strips_the_port():
+    """The check compares names, so a port or an IPv6 bracket never decides the answer."""
+    assert host_name("LocalHost:8050") == "localhost"
+    assert host_name("[::1]:8050") == "[::1]"
+    assert host_name("127.0.0.1") == "127.0.0.1"
+
+
+def test_database_text_is_drawn_as_text_in_the_chart_and_map():
+    """A breed or name saved with markup shows as characters; Plotly never reads it as a link (2.5.2)."""
+    link = '<a href="https://attacker.example">Lab</a>'
+    chart = breed_figure([{"breed": link, "animals": 2}])
+    assert chart.data[0].y[0] == '&lt;a href="https://attacker.example"&gt;Lab&lt;/a&gt;'
+    pin = map_figure(
+        {"name": link, "breed": "<b>x</b>", "rec_num": 7, "location_lat": 30.5, "location_long": -97.5}
+    )
+    hover = pin.data[0].text[0]
+    assert "<a" not in hover and "&lt;a" in hover and "&lt;b&gt;x" in hover
+    assert hover.startswith("<b>") and hover.count("<br>") == 2  # only the dashboard's own tags remain
+
+
+def test_failure_messages_never_show_server_text():
+    """The status line words each failure with fixed text; the server's message stays in the log (CWE-209)."""
+    leaked = "errmsg: collection aac.animals index rescue_filter"
+    for error in (DataAccessError(leaked), QueryTimeoutError(leaked), PermissionDeniedError(leaked)):
+        status = failure_status(error)
+        assert "aac.animals" not in status.text and "rescue_filter" not in status.text
+    assert failure_status(QueryTimeoutError(leaked)).kind == "warning"
+    assert failure_status(DataAccessError(leaked)).text.startswith("Database unavailable.")

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.2
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -149,3 +149,11 @@ def test_driver_errors_become_named_errors(raised, expected):
     """Each driver failure maps to one named exception, which the dashboard words for staff."""
     with pytest.raises(expected), translate_errors("read records"):
         raise raised
+
+
+def test_server_error_text_stays_out_of_the_exception_message():
+    """The server's own message (database names, query details) goes to the log, not to the caller (2.5.2)."""
+    server_text = "Executor error during find command: aac.animals :: caused by :: index rescue_filter"
+    with pytest.raises(DataAccessError) as raised, translate_errors("read records"):
+        raise OperationFailure(server_text, 2, {"errmsg": server_text})
+    assert str(raised.value) == "The database could not read records."

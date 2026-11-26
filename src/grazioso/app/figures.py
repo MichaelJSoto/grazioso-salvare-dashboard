@@ -2,12 +2,12 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.0
+Version: 2.5.2
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
     Show which breeds make up the current view and where the selected animal was found, in
-    forms staff can read at a glance.
+    forms staff can read at a glance, without letting text stored in the database become markup.
 
 Decision:
     CS 340 drew a pie chart with up to ten slices, where slices of 4% and 5% cannot be told
@@ -18,10 +18,16 @@ Decision:
     MapLibre map with OpenStreetMap tiles instead of dash-leaflet, which would have added
     fourteen packages to audit for one marker. The marker is the page's selection crimson, not the
     chart's data blue, because it shows the animal chosen in the table.
+
+    Plotly reads a small set of HTML tags, links included, in hover text and axis labels. Names
+    and breeds come from the database, so version 2.5.2 escapes them first (found in a security
+    review of version 2.5.1): a name saved as <a href=...> now shows as those characters, not as
+    a link. Plotly turns &lt; and &amp; back into the characters themselves when it draws.
 """
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 import plotly.graph_objects as go
@@ -49,9 +55,14 @@ def _base_layout(height: int) -> dict[str, Any]:
     }
 
 
+def as_text(value: object) -> str:
+    """Escapes <, > and & so Plotly draws a database value as text and never reads it as a tag."""
+    return html.escape(str(value), quote=False)
+
+
 def breed_figure(breeds: list[dict[str, Any]]) -> go.Figure:
     """Draws the top breeds as horizontal bars, largest at the top, each labeled with its count."""
-    names = [row["breed"] for row in breeds]
+    names = [as_text(row["breed"]) for row in breeds]
     counts = [row["animals"] for row in breeds]
     figure = go.Figure(
         go.Bar(
@@ -91,9 +102,10 @@ def map_figure(row: dict[str, Any] | None) -> go.Figure:
         and isinstance(row.get("location_lat"), (int, float))
         and isinstance(row.get("location_long"), (int, float))
     ):
-        name = row.get("name") or "No name on file"
+        name = as_text(row.get("name") or "No name on file")
+        breed = as_text(row.get("breed", ""))
         lat, lon = [row["location_lat"]], [row["location_long"]]
-        text = [f"<b>{name}</b><br>{row.get('breed', '')}<br>Record {row.get('rec_num', '')}"]
+        text = [f"<b>{name}</b><br>{breed}<br>Record {as_text(row.get('rec_num', ''))}"]
         center, zoom = {"lat": row["location_lat"], "lon": row["location_long"]}, 11
     figure = go.Figure(
         go.Scattermap(

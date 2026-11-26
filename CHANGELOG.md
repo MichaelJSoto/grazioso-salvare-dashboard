@@ -3,6 +3,19 @@
 Each version is one pull request. Finding IDs (D1 to D12) refer to my CS 499 code review of the
 CS 340 project.
 
+## 2.5.2 (security review)
+
+A review of the finished enhancement, looking for problems it had added, found four:
+
+- Names and breeds from the database were drawn by Plotly, which reads a few HTML tags, links
+  included, in hover text and axis labels. They are now escaped.
+- Some server errors reached the status line with MongoDB's own text. The exception message is
+  now generic and the screen uses fixed wording; the details stay in the log (CWE-209).
+- The dashboard answered requests for any host name, which DNS rebinding can exploit. Requests
+  must now name 127.0.0.1, localhost or [::1], or a name in `GRAZIOSO_ALLOWED_HOSTS`.
+- The README said the owner cannot read records. It holds no role that does, but its userAdmin
+  role could grant itself one; the README now says so.
+
 ## 2.5.1 (documentation)
 
 - README rewritten for two audiences: Grazioso Salvare staff (what the dashboard shows, how to use

@@ -75,7 +75,7 @@ python -m grazioso.admin bootstrap     # once: creates the owner account, saves 
 python -m grazioso.admin setup         # creates the writer and dashboard accounts in .env
 python -m grazioso.seed                # imports data/aac_shelter_outcomes.csv
 python -m grazioso.app                 # then open http://127.0.0.1:8050
-python -m pytest                       # 241 tests, against the same server
+python -m pytest                       # 252 tests, against the same server
 python -m grazioso.admin stop          # shuts the server down cleanly
 ```
 
@@ -109,10 +109,13 @@ request and proved by a test; [CHANGELOG.md](CHANGELOG.md) has the version histo
 |---|---|---|
 | `grazioso_dashboard` | read animals | change any record, read the audit log |
 | `grazioso_writer` | read, add, change and remove animals; take record numbers; append to the audit log | read, edit or delete the audit log; change accounts, collections or indexes |
-| `grazioso_owner` | manage accounts, collections and indexes; read the audit log; shut the server down | read or change any animal record |
+| `grazioso_owner` | manage accounts, collections and indexes; read the audit log; shut the server down | read or change animal records with the roles it holds |
 
 `tests/test_privileges.py` runs every action as every account against the server and asserts this
-table. Every create, update and delete is recorded in `audit_log` with the account, the time, the
+table. One honest limit: the owner holds MongoDB's userAdmin role on the shelter database, and
+that role can grant any role in the database, so the owner could give itself read access first.
+That is what an administrator account is for, and it is why its password, unlike the others,
+never belongs on a dashboard or import host. Every create, update and delete is recorded in `audit_log` with the account, the time, the
 lookup and the record numbers.
 
 ### Security controls
@@ -129,6 +132,9 @@ lookup and the record numbers.
 | Untrusted grid filters | Grid filter model checked against columns, types and values | `filters.py` |
 | Spreadsheet formula injection (CWE-1236) | Text cells starting with `= + - @` are prefixed | `export.py` |
 | Clickjacking and content sniffing | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, strict referrer policy | `app/__init__.py` |
+| DNS rebinding against the local server | Requests must name 127.0.0.1, localhost or [::1] (or `GRAZIOSO_ALLOWED_HOSTS`) | `app/__init__.py` |
+| Markup stored in records | Names and breeds are escaped before Plotly draws them | `app/figures.py` |
+| Server details in error messages (CWE-209) | Fixed wording on screen; the server's text only in the log | `repository.py`, `app/views.py` |
 | Secrets in logs | A log filter masks passwords and credentialed URIs | `logs.py` |
 | Vulnerable dependencies | Exact pins and `pip-audit --strict` in CI | `requirements.txt` |
 
@@ -173,6 +179,10 @@ original/           the CS 340 files, unchanged except the redacted password
 - The dashboard has no staff login of its own. It serves 127.0.0.1 only; to put it on a network,
   run it behind a web server with TLS and single sign-on.
 - Map tiles come from OpenStreetMap's volunteer servers, which allow light use only.
+- `python -m grazioso.app` uses Flask's development server, which is fine on 127.0.0.1 but not
+  on a network.
+- `requirements.txt` pins the packages this project uses directly, not the packages they pull
+  in; `pip-audit` in CI checks the whole set on every run.
 
 ## Credits
 
