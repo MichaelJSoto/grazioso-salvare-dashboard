@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.2
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -32,6 +32,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 
+# The chart's blue for data, and the page's text, muted text and gridline colors.
 DATA_COLOR = "#2a78d6"
 # The same crimson as --brand in style.css, the color the page keeps for what staff selected.
 SELECTED_COLOR = "#c9134b"
@@ -39,7 +40,7 @@ INK = "#1d1d1f"
 MUTED = "#5f5f66"
 GRID = "#e8e6e1"
 FONT = "Segoe UI, system-ui, -apple-system, Roboto, Helvetica Neue, Arial, sans-serif"
-AUSTIN = {"lat": 30.4, "lon": -97.6}
+AUSTIN = {"lat": 30.4, "lon": -97.6}  # where the map rests until an animal is selected
 
 
 def _base_layout(height: int) -> dict[str, Any]:
@@ -62,6 +63,7 @@ def as_text(value: object) -> str:
 
 def breed_figure(breeds: list[dict[str, Any]]) -> go.Figure:
     """Draws the top breeds as horizontal bars, largest at the top, each labeled with its count."""
+    # Escape every breed name before it reaches Plotly, then pair it with its count.
     names = [as_text(row["breed"]) for row in breeds]
     counts = [row["animals"] for row in breeds]
     figure = go.Figure(
@@ -70,6 +72,7 @@ def breed_figure(breeds: list[dict[str, Any]]) -> go.Figure:
             y=names,
             orientation="h",
             marker={"color": DATA_COLOR, "cornerradius": 4},
+            # The count is printed just past the end of each bar, so no one has to read the axis.
             text=[f"{count:,}" for count in counts],
             textposition="outside",
             cliponaxis=False,
@@ -77,10 +80,12 @@ def breed_figure(breeds: list[dict[str, Any]]) -> go.Figure:
             hovertemplate="%{y}<br>%{x:,} animals<extra></extra>",
         )
     )
+    # The chart grows 34 pixels per bar, so long lists are never squeezed.
     figure.update_layout(**_base_layout(max(160, 34 * len(names) + 40)), bargap=0.35)
     figure.update_xaxes(
         showgrid=True, gridcolor=GRID, zeroline=False, tickfont={"color": MUTED}, rangemode="tozero"
     )
+    # Reverse the breed axis so the largest breed, which comes first in the data, sits at the top.
     figure.update_yaxes(
         autorange="reversed", automargin=True, ticks="", tickfont={"color": INK}, ticklabelstandoff=8
     )
@@ -93,10 +98,12 @@ def map_figure(row: dict[str, Any] | None) -> go.Figure:
     The figure always holds a map trace, empty when there is no row, because Plotly draws a map
     only for a map trace; without one it falls back to empty chart axes.
     """
+    # Start from the empty map of Austin at city zoom.
     lat: list[float] = []
     lon: list[float] = []
     text: list[str] = []
     center, zoom = AUSTIN, 9
+    # With a selected animal that has both coordinates, mark it and zoom in on it.
     if (
         row
         and isinstance(row.get("location_lat"), (int, float))
@@ -105,8 +112,10 @@ def map_figure(row: dict[str, Any] | None) -> go.Figure:
         name = as_text(row.get("name") or "No name on file")
         breed = as_text(row.get("breed", ""))
         lat, lon = [row["location_lat"]], [row["location_long"]]
+        # The hover label shows the escaped name, breed and record number.
         text = [f"<b>{name}</b><br>{breed}<br>Record {as_text(row.get('rec_num', ''))}"]
         center, zoom = {"lat": row["location_lat"], "lon": row["location_long"]}, 11
+    # One crimson marker, the selection color used everywhere on the page.
     figure = go.Figure(
         go.Scattermap(
             lat=lat,
@@ -117,6 +126,7 @@ def map_figure(row: dict[str, Any] | None) -> go.Figure:
             hovertemplate="%{text}<extra></extra>",
         )
     )
+    # OpenStreetMap tiles need no access key; the map fills its panel with no margins.
     figure.update_layout(
         **_base_layout(300), map={"style": "open-street-map", "center": center, "zoom": zoom}
     )

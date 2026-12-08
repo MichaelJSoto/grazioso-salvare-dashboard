@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -26,7 +26,9 @@ import pytest
 from grazioso.errors import InvalidQueryError, InvalidRequestError
 from grazioso.query import Contains, build_query, build_update, check_document, check_projection, check_sort
 
+# Filters an attacker could send in place of a real one, each named for the attack it tries.
 PAYLOADS = {
+    # Server-side JavaScript, which could run code or stall the server.
     "$where with JavaScript": {"$where": "sleep(5000) || true"},
     "$where as a function": {"$where": "function() { return true; }"},
     "$function in $expr": {
@@ -34,19 +36,24 @@ PAYLOADS = {
     },
     "$expr comparison": {"$expr": {"$gt": ["$age_upon_outcome_in_weeks", 0]}},
     "$or around a $where": {"$or": [{"breed": "Beagle"}, {"$where": "true"}]},
+    # Caller-supplied regular expressions, which can match everything or run for minutes.
     "$regex from the caller": {"breed": {"$regex": ".*"}},
     "catastrophic regex": {"name": {"$regex": "(a+)+$"}},
+    # Operators slipped in as values, the classic way past a login check.
     "$ne login bypass": {"animal_id": {"$ne": None}},
     "$gt empty-string bypass": {"name": {"$gt": {"$where": "1"}}},
     "operator as the value": {"breed": {"$where": "true"}},
     "unknown operator": {"rec_num": {"$mod": [2, 0]}},
     "$exists probe": {"name": {"$exists": True}},
+    # Fields and paths outside the allowlist.
     "unknown field": {"password": "x"},
     "dotted field path": {"breed.0": "B"},
+    # Values of the wrong type, including True posing as the number 1.
     "wrong type for the field": {"rec_num": "1"},
     "boolean posing as a number": {"rec_num": True},
     "list where a value belongs": {"breed": ["Beagle", "Bloodhound"]},
     "nested document value": {"breed": {"$eq": {"$ne": ""}}},
+    # Input too large or too complex to be a real search.
     "oversized string": {"breed": "B" * 500},
     "oversized $in list": {"breed": {"$in": ["B"] * 51}},
     "empty operator document": {"breed": {}},

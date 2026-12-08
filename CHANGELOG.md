@@ -11,6 +11,12 @@ A review of every comment in `src/`, `scripts/` and `tests/`, for a reader new t
   and the owner's narrow roles, the allowlist query builder, the `$jsonSchema` validators, the
   atomic counter, the index keys and the aggregation stages, and the driver calls around them.
   File headers and docstrings are unchanged apart from their version lines.
+- Step comments through the dashboard, so a reader can follow it without knowing Dash: each
+  callback in `app/callbacks.py`, the chart and map in `app/figures.py`, the grid options in
+  `app/layout.py`, the page, summary and export views in `app/views.py`, the server setup in
+  `app/__init__.py`, and the command runner in `admin.py`. Every rule group in `style.css`, each
+  CI job, `scripts/start_mongod.ps1`, the report writer in `scripts/evidence.py`, and the long
+  test tables (injection payloads, hostile filter models, the CSV columns) have one too.
 - `tests/test_secrets.py` no longer builds the old CS 340 lab password from two pieces in plain
   view. It keeps only the password's SHA-256 digest and flags any word in a scanned file that
   hashes to it. The planted-sample test uses a made-up value. 254 tests.

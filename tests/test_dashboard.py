@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.2
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -30,6 +30,7 @@ import warnings
 import pytest
 from pymongo import MongoClient
 
+# The dashboard's app, callbacks, figures, layout and views, each tested without a browser.
 from grazioso.app import SECURITY_HEADERS, create_app, host_name
 from grazioso.app.callbacks import ShelterProvider, breed_caption, outcomes_panel, selected_panel
 from grazioso.app.figures import breed_figure, map_figure
@@ -203,6 +204,7 @@ def test_selected_animal_panel_shows_details_and_leaves_out_blanks():
     """The panel lists the selected animal's fields in order, says when it has no name, and is empty
     with no selection rather than showing a row nobody picked."""
     assert selection_details(None) == ("", [])
+    # An unnamed Rottweiler with no outcome type on file.
     row = {
         "name": "",
         "breed": "Rottweiler",
@@ -214,6 +216,7 @@ def test_selected_animal_panel_shows_details_and_leaves_out_blanks():
         "animal_id": "A700001",
         "rec_num": 6021,
     }
+    # A missing name gets a placeholder, a missing outcome type is left out, and the rest keep their order.
     name, details = selection_details(row)
     assert name == "No name on file"
     assert [label for label, _ in details] == [
@@ -225,6 +228,7 @@ def test_selected_animal_panel_shows_details_and_leaves_out_blanks():
         "Animal ID",
         "Record",
     ]
+    # The sentence read to screen readers describes an unnamed animal instead of reading a placeholder.
     assert selected_panel(row)[1] == "Selected an animal with no name on file, Rottweiler."
     assert selected_panel({**row, "name": "Zeke"})[1] == "Selected Zeke, Rottweiler."
     assert selected_panel(None)[1] == ""
@@ -311,12 +315,14 @@ def test_grid_filter_narrows_the_profile(loaded):
 def test_no_matches_bad_filters_and_bad_requests_have_their_own_messages(loaded):
     """No matches, a refused filter and an oversized block request each say so."""
     _, dashboard = loaded
+    # A name no animal has: an "empty" status that names the profile.
     nothing = table_view(
         dashboard, "water", 0, 10, [], {"name": {"filterType": "text", "type": "contains", "filter": "zzq"}}
     )
     assert nothing.status.kind == "empty" and nothing.status.text.startswith(
         "No Water Rescue candidates match"
     )
+    # A filter on a column the grid does not offer: a warning, and nothing sent to the server.
     refused = table_view(
         dashboard,
         "reset",
@@ -326,6 +332,7 @@ def test_no_matches_bad_filters_and_bad_requests_have_their_own_messages(loaded)
         {"location_lat": {"filterType": "number", "type": "equals", "filter": 1}},
     )
     assert refused.status.kind == "warning" and "cannot be filtered" in refused.status.text
+    # A request for 5,000 rows at once: refused before any query runs.
     greedy = table_view(dashboard, "reset", 0, 5000, [], {})
     assert greedy.status.kind == "warning" and greedy.rows == []
 
@@ -334,6 +341,7 @@ def test_no_matches_bad_filters_and_bad_requests_have_their_own_messages(loaded)
 def test_outage_is_reported_as_an_outage(loaded):
     """With the database unreachable the status line says so (finding D5)."""
     _, dashboard = loaded
+    # Port 1 has no server, so every query fails after half a second.
     dead = MongoClient("127.0.0.1", 1, serverSelectionTimeoutMS=500)
     unreachable = AnimalShelter(dashboard._settings, client=dead)
     view = table_view(unreachable, "water", 0, 10, [], {})

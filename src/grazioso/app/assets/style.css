@@ -1,6 +1,6 @@
 /*
  * The dashboard's styles: the CS 340 parts arranged around the task, in Grazioso Salvare's colors.
- * Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.5.0
+ * Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.5.3
  * Intent: make the page easy to scan for shelter staff at a desk: one accent color, clear focus
  * rings for keyboard users, readable numbers, the selected animal in view beside the table, and a
  * layout that still works on a phone.
@@ -12,6 +12,7 @@
  * where the seven columns still fit; below that they stack, and on a phone the touch targets grow.
  */
 
+/* The palette, spacing steps and font, named once here and used by name below. */
 :root {
   --brand: #c9134b;
   --brand-strong: #a50f3d;
@@ -51,14 +52,17 @@
   --Dash-Fill-Primary-Hover: var(--surface-2);
 }
 
+/* Widths include padding and borders, so a padded box never outgrows its column. */
 * {
   box-sizing: border-box;
 }
 
+/* One light theme, so form controls and scrollbars stay light as well. */
 html {
   color-scheme: light;
 }
 
+/* The page background, text color and base type size. */
 body {
   margin: 0;
   background: var(--surface-2);
@@ -69,6 +73,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Highlighted text uses the crimson tint, like every other sign of a selection. */
 ::selection {
   background: var(--brand-tint);
   color: var(--ink);
@@ -86,6 +91,7 @@ h3 {
   text-wrap: balance;
 }
 
+/* A crimson ring around whatever has keyboard focus, set off from it by 2 pixels. */
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
@@ -104,6 +110,7 @@ h3 {
   border: 0;
 }
 
+/* The page is centered and stops growing at 1,440 pixels, with side margins. */
 .page {
   max-width: 1440px;
   margin: 0 auto;
@@ -112,6 +119,7 @@ h3 {
 
 /* Header ------------------------------------------------------------------ */
 
+/* The logo, title and subtitle in one row above a dividing line. */
 .site-header {
   display: flex;
   align-items: center;
@@ -120,12 +128,14 @@ h3 {
   border-bottom: 1px solid var(--line-strong);
 }
 
+/* The logo is drawn at 44 pixels square without stretching. */
 .site-header .logo {
   width: 44px;
   height: 44px;
   object-fit: contain;
 }
 
+/* The page title: large and slightly tighter than body text. */
 .site-header h1 {
   margin: 0;
   font-size: 22px;
@@ -134,6 +144,7 @@ h3 {
   letter-spacing: -0.01em;
 }
 
+/* The line under the title, in secondary ink. */
 .subtitle {
   margin: 2px 0 0;
   color: var(--ink-2);
@@ -142,6 +153,7 @@ h3 {
 
 /* Controls: rescue type with its profile line, and the download with its limits --- */
 
+/* The rescue choices and the download sit in one row and wrap when space runs out. */
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -151,6 +163,7 @@ h3 {
   margin-top: var(--space-5);
 }
 
+/* Small bold labels above each control. */
 .control-label {
   display: block;
   margin-bottom: var(--space-2);
@@ -161,6 +174,7 @@ h3 {
 
 /* Dash 4 renders each choice as label.dash-options-list-option holding a radio input and its
    text, and marks the chosen one aria-selected="true". */
+/* The rescue choices as one joined bar of buttons with a shared border. */
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
@@ -170,6 +184,7 @@ h3 {
   overflow: hidden;
 }
 
+/* Each choice is a button-sized label with a divider on its right. */
 .segmented .dash-options-list-option {
   position: relative;
   display: inline-flex;
@@ -185,10 +200,12 @@ h3 {
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
+/* The last choice needs no divider. */
 .segmented .dash-options-list-option:last-child {
   border-right: none;
 }
 
+/* A light gray under the pointer. */
 .segmented .dash-options-list-option:hover {
   background: var(--surface-2);
 }
@@ -222,6 +239,7 @@ h3 {
   min-width: 0;
 }
 
+/* The sentence under the choices, kept to a readable line length. */
 .profile-note {
   max-width: 68ch;
   margin: var(--space-2) 0 0;
@@ -239,6 +257,7 @@ h3 {
   padding-top: 26px; /* lines the button up with the choices, under their label */
 }
 
+/* The download's limit and its result note, small and right-aligned under the button. */
 .hint,
 .export-note {
   margin: 0;
@@ -247,15 +266,18 @@ h3 {
   text-align: right;
 }
 
+/* The result note is darker and bolder than the hint, since it reports what happened. */
 .export-note {
   color: var(--ink-2);
   font-weight: 600;
 }
 
+/* No space is kept for the note until there is something to say. */
 .export-note:empty {
   display: none;
 }
 
+/* The Download button: crimson outline and text on white. */
 .button {
   padding: 9px 16px;
   border: 1px solid var(--brand);
@@ -269,6 +291,7 @@ h3 {
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
+/* Hover fills it with the crimson tint, and pressing fills it with crimson. */
 .button:hover {
   background: var(--brand-tint);
 }
@@ -295,12 +318,14 @@ h3 {
   color: var(--ink);
 }
 
+/* The hidden attribute must win over display rules set above. */
 .button[hidden] {
   display: none;
 }
 
 /* Workspace: the table beside the selected animal --------------------------- */
 
+/* Two columns: the table takes the space left after the selected-animal column. */
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--side);
@@ -309,6 +334,7 @@ h3 {
   margin-top: var(--space-5);
 }
 
+/* A section title with its action button at the far right. */
 .section-head {
   display: flex;
   align-items: center;
@@ -317,6 +343,7 @@ h3 {
   min-height: 32px;
 }
 
+/* Every section title shares one size and weight. */
 .results h2,
 .selection h2,
 .panel h2 {
@@ -327,6 +354,7 @@ h3 {
 
 /* Status line ------------------------------------------------------------- */
 
+/* The status line: a bordered white box above the table. */
 .status {
   margin: var(--space-2) 0 var(--space-3);
   padding: 10px 14px;
@@ -337,6 +365,7 @@ h3 {
   font-size: 15px;
 }
 
+/* The answer is bold, and the filter detail after it is lighter. */
 .status strong {
   font-weight: 650;
 }
@@ -345,6 +374,7 @@ h3 {
   color: var(--ink-2);
 }
 
+/* No empty box before the first answer arrives. */
 .status:empty {
   display: none;
 }
@@ -355,6 +385,7 @@ h3 {
   border-color: var(--ink-3);
 }
 
+/* A refused filter gets amber, and a database error gets red, each with dark text. */
 .status-warning {
   border-color: #f0c674;
   background: var(--warn-bg);
@@ -367,6 +398,7 @@ h3 {
   color: var(--error-ink);
 }
 
+/* On a colored status line the detail takes the line's own color. */
 .status-warning .status-detail,
 .status-error .status-detail {
   color: inherit;
@@ -399,11 +431,13 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* The pager's numbers line up as they change. */
 .grid .ag-paging-panel {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
+/* Filter box hints in muted ink at full opacity, so they stay readable. */
 .grid .ag-floating-filter-input input::placeholder {
   color: var(--ink-3);
   opacity: 1;
@@ -428,12 +462,14 @@ h3 {
   font-style: italic;
 }
 
+/* The note under the table. */
 .grid-note {
   margin: var(--space-2) 0 0;
 }
 
 /* Selected animal ---------------------------------------------------------- */
 
+/* The selected-animal panel stays in view while the table scrolls. */
 .selection {
   position: sticky;
   top: var(--space-4);
@@ -443,10 +479,12 @@ h3 {
   background: var(--surface);
 }
 
+/* Space between the panel's title and the animal's details. */
 .selected-animal {
   margin-top: var(--space-3);
 }
 
+/* The animal's name stands out, and a very long name breaks instead of overflowing. */
 .animal-name {
   margin: 0 0 var(--space-3);
   font-size: 20px;
@@ -455,10 +493,12 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+/* The note for an animal with no name sits close under the name line. */
 .name-note {
   margin: calc(-1 * var(--space-2)) 0 var(--space-3);
 }
 
+/* The details are laid out two to a row. */
 .details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -466,6 +506,7 @@ h3 {
   margin: 0;
 }
 
+/* Each detail's label is small and muted; its value is larger and lines up its digits. */
 .detail dt {
   color: var(--ink-3);
   font-size: 12px;
@@ -479,12 +520,14 @@ h3 {
   overflow-wrap: break-word;
 }
 
+/* The "No animal selected" line before any row is chosen. */
 .empty-title {
   margin: 0 0 var(--space-1);
   color: var(--ink-2);
   font-weight: 600;
 }
 
+/* The map's heading, separated from the details by a line. */
 .selection h3 {
   margin: var(--space-5) 0 0;
   padding-top: var(--space-4);
@@ -493,6 +536,7 @@ h3 {
   font-weight: 650;
 }
 
+/* The map gets the same rounded border as the panels. */
 .map {
   overflow: hidden;
   border: 1px solid var(--line);
@@ -501,6 +545,7 @@ h3 {
 
 /* Context: what the whole view holds ---------------------------------------- */
 
+/* The chart and the outcome table, in the same two columns as the workspace above. */
 .context {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--side);
@@ -508,6 +553,7 @@ h3 {
   margin-top: var(--space-5);
 }
 
+/* A white bordered panel, the same look as the selected-animal panel. */
 .panel {
   padding: var(--space-4) var(--space-5) var(--space-5);
   border: 1px solid var(--line);
@@ -515,6 +561,7 @@ h3 {
   background: var(--surface);
 }
 
+/* Captions under headings, in small muted text. */
 .caption {
   margin: 2px 0 var(--space-3);
   color: var(--ink-3);
@@ -530,6 +577,7 @@ h3 {
   display: none;
 }
 
+/* The count tables fill their panel; names on the left, numbers right-aligned. */
 .counts {
   width: 100%;
   border-collapse: collapse;
@@ -555,12 +603,14 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* The note under the outcome table that explains a shelter code. */
 .outcome-note {
   margin: var(--space-3) 0 0;
 }
 
 /* Footer ------------------------------------------------------------------ */
 
+/* The footer: small muted text above a dividing line. */
 .site-footer {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
@@ -574,11 +624,13 @@ h3 {
 /* Below 1,280 pixels the seven columns no longer fit beside the panel, so the table takes the
    full width and the selected animal follows it, with the details and the map side by side. */
 @media (max-width: 1279px) {
+  /* One column: the table, then the selected animal under it. */
   .workspace,
   .context {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The panel stops following the scroll and splits into two columns of its own. */
   .selection {
     position: static;
     display: grid;
@@ -587,6 +639,7 @@ h3 {
     column-gap: var(--space-5);
   }
 
+  /* Details on the left; the map, its heading and its caption on the right. */
   .selection > h2,
   .selection > .selected-animal {
     grid-column: 1;
@@ -621,6 +674,7 @@ h3 {
 /* The four choices need about 660 pixels in one row; below 720 they become a two-by-two grid
    rather than wrapping one choice onto a row of its own. */
 @media (max-width: 720px) {
+  /* The choices fill the width, two to a row. */
   .segmented {
     display: flex;
     width: 100%;
@@ -632,6 +686,7 @@ h3 {
     border-bottom: 1px solid var(--line);
   }
 
+  /* The panel goes back to one column, the map under the details. */
   .selection {
     display: block;
   }
@@ -646,6 +701,7 @@ h3 {
 /* Below 1,000 pixels the download no longer fits beside the choices. Rather than wrap onto a
    row of its own at the far edge, it stacks under the profile line, aligned with everything else. */
 @media (max-width: 999px) {
+  /* The controls stack in one column. */
   .controls {
     flex-direction: column;
     gap: var(--space-4);
@@ -656,6 +712,7 @@ h3 {
     flex: none;
   }
 
+  /* The download lines up on the left, under the choices. */
   .export {
     align-items: flex-start;
     max-width: none;
@@ -668,6 +725,7 @@ h3 {
   }
 }
 
+/* Phones: tighter page margins and panel padding. */
 @media (max-width: 640px) {
   .page {
     padding: 0 var(--space-4) var(--space-5);
@@ -702,6 +760,7 @@ h3 {
   }
 }
 
+/* Anyone who asks their system for less motion gets no transitions. */
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

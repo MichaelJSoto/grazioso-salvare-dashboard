@@ -1,5 +1,5 @@
 # Continuous integration: lint, tests against a real MongoDB server, and a dependency audit.
-# Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.2.0
+# Programmer: Michael Soto | Date: November 26, 2026 | Version: 2.5.3
 # Intent: no change reaches main unless the code is clean, every test passes against a MongoDB
 # server with authentication on, and no pinned package has a known vulnerability (finding D12).
 # Decision: MongoDB 9.0.2, the version installed on the development machine, runs in a Docker
@@ -15,14 +15,17 @@
 # MongoDB release with the tcmalloc fix is pinned.
 name: CI
 
+# Run on every push to any branch and on every pull request.
 on:
   push:
   pull_request:
 
+# The jobs only read the repository; they never write to it.
 permissions:
   contents: read
 
 jobs:
+  # Lint: Ruff's style and bug checks, then the formatter in check mode.
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -37,8 +40,10 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
+  # Test: the whole suite against a real MongoDB server with authentication on.
   test:
     runs-on: ubuntu-latest
+    # Where the tests find the server, and a missing server fails the run instead of skipping.
     env:
       GRAZIOSO_MONGO_HOST: 127.0.0.1
       GRAZIOSO_MONGO_PORT: "27018"
@@ -51,28 +56,33 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
+      # The exact pinned packages, then this project itself without re-resolving its dependencies.
       - name: Install pinned dependencies
         run: |
           python -m pip install -r requirements-dev.txt
           python -m pip install -e . --no-deps
       - name: Start MongoDB 9.0.2 with authentication on
         run: |
+          # A random root password for this run only, hidden in the log and passed to later steps.
           ROOT_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(24))')"
           echo "::add-mask::$ROOT_PASSWORD"
           echo "GRAZIOSO_ROOT_USER=ci_root" >> "$GITHUB_ENV"
           echo "GRAZIOSO_ROOT_PASSWORD=$ROOT_PASSWORD" >> "$GITHUB_ENV"
+          # The server listens only on this runner, with server-side JavaScript off and SCRAM-SHA-256 logins.
           docker run -d --name mongo -p 127.0.0.1:27018:27017 \
             -e MONGO_INITDB_ROOT_USERNAME=ci_root -e MONGO_INITDB_ROOT_PASSWORD="$ROOT_PASSWORD" \
             -e GLIBC_TUNABLES=glibc.pthread.rseq=1 \
             mongo:9.0.2 --noscripting --setParameter authenticationMechanisms=SCRAM-SHA-256
       - name: Create the owner account
         run: |
+          # Wait until the server answers, then create the owner account as on a laptop.
           python -m grazioso.admin wait --timeout 90
           sleep 3
           python -m grazioso.admin bootstrap
       - name: Run the test suite
         run: python -m pytest -q
 
+  # Audit: pip-audit checks every pinned runtime package against known vulnerabilities.
   audit:
     runs-on: ubuntu-latest
     steps:

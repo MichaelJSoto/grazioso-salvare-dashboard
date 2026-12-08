@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -39,6 +39,7 @@ from collections.abc import Callable
 
 from dash import Dash, Input, Output, State, dcc, html, no_update
 
+# The views do the database work and return plain values; these callbacks only wire them to the page.
 from grazioso.app.figures import DATA_COLOR, SELECTED_COLOR, breed_figure, map_figure
 from grazioso.app.views import (
     SummaryView,
@@ -129,6 +130,7 @@ class ShelterProvider:
 
     def get(self) -> AnimalShelter:
         """Returns the open shelter, connecting first if needed; raises DataAccessError if it cannot."""
+        # The lock makes two requests that arrive together share one connection instead of opening two.
         with self._lock:
             if self._shelter is None:
                 self._shelter = self._factory()
@@ -161,6 +163,7 @@ def breed_caption(rescue: str, view: SummaryView) -> str:
     It names the animals the way the status line does ("candidate dogs" for a profile), so the
     two lines never describe the same 25 dogs in different words.
     """
+    # Pick singular or plural, then say whether the chart shows every breed or only the largest.
     breeds = "breed" if view.breed_total == 1 else "breeds"
     shown = len(view.breeds)
     if shown < view.breed_total:
@@ -175,6 +178,7 @@ def count_table(
     rows: list[dict], key: str, label: str, caption: str = "", class_name: str = "counts"
 ) -> html.Table:
     """Builds a two-column table of names and counts, used for the outcomes and the chart's text version."""
+    # One row per name, with its count right-aligned and written with thousands separators.
     body = [html.Tr([html.Td(row[key]), html.Td(f"{row['animals']:,}", className="number")]) for row in rows]
     head = html.Tr([html.Th(label, scope="col"), html.Th("Animals", scope="col", className="number")])
     children = ([html.Caption(caption)] if caption else []) + [html.Thead(head), html.Tbody(body)]
@@ -194,6 +198,7 @@ def breakable(value: str) -> list:
     A slash joins two breeds or two colors with no space, so without a break opportunity the
     browser could only split the second word in the middle to fit the panel.
     """
+    # Put a word-break opportunity (<wbr>) after every slash except the last part.
     parts = value.split("/")
     children: list = []
     for part in parts[:-1]:
@@ -203,6 +208,7 @@ def breakable(value: str) -> list:
 
 def selected_panel(row: dict | None) -> tuple[list, str]:
     """Returns the selected-animal panel's contents and the sentence announced to screen readers."""
+    # The view supplies the name and the (label, value) pairs; this function only lays them out.
     name, details = selection_details(row)
     if not row:
         empty = [
@@ -212,6 +218,7 @@ def selected_panel(row: dict | None) -> tuple[list, str]:
             ),
         ]
         return empty, ""
+    # Each detail is a term and its value in a description list, so screen readers pair them.
     items = [
         html.Div([html.Dt(label), html.Dd(breakable(value))], className="detail") for label, value in details
     ]
@@ -236,6 +243,7 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
             provider.reset()
             return None
 
+    # Browser-side callbacks: small JavaScript functions that change the page without a server round trip.
     app.clientside_callback(
         RELOAD_GRID,
         Output("grid-reloaded", "data"),
@@ -268,6 +276,7 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
         HOLD_PAGE_HEIGHT, Output("grid-frame", "style"), Input("animals-grid", "paginationInfo")
     )
 
+    # Server-side callbacks: each one runs Python when its inputs change and fills its outputs.
     @app.callback(Output("profile-note", "children"), Input("rescue-type", "value"))
     def update_profile_note(rescue):
         """States what the chosen rescue type selects, under the choices."""
@@ -284,18 +293,23 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
     )
     def load_rows(request, rescue, query):
         """Answers the grid's request for one page, and updates the status line and the stored query."""
+        # Nothing to answer until the grid asks for a page.
         if not request:
             return no_update, no_update, no_update, no_update
+        # Keep the grid's filters and sort, and store them only if they changed, so the summary and
+        # export callbacks rerun only when the query really changed.
         filter_model = request.get("filterModel") or {}
         sort_model = request.get("sortModel") or []
         latest = {"filterModel": filter_model, "sortModel": sort_model}
         stored = no_update if latest == query else latest
+        # No database: an empty page and a status line that says why.
         shelter = shelter_or_none()
         if shelter is None:
             text = (
                 "Database unavailable. The dashboard will reconnect when it is back; try again in a minute."
             )
             return {"rowData": [], "rowCount": 0}, status_children(text), _status_class("error"), stored
+        # Ask the view for exactly the rows on this page, with the rescue type, sort and filters.
         view = table_view(
             shelter,
             rescue,
@@ -304,8 +318,10 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
             sort_model,
             filter_model,
         )
+        # A database error drops the connection, so the next request opens a fresh one.
         if view.status.kind == "error":
             provider.reset()
+        # Hand the rows and the total back to the grid, which sizes its pages from the total.
         response = {"rowData": view.rows, "rowCount": view.total}
         status = status_children(view.status.text, view.status.detail)
         return response, status, _status_class(view.status.kind), stored
@@ -323,11 +339,13 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
         shelter = shelter_or_none()
         if shelter is None:
             return None, "Database unavailable, so there is nothing to chart.", None, None
+        # Two aggregations over the same filters as the grid: breed counts and outcome counts.
         view = summary_view(shelter, rescue, (query or {}).get("filterModel"))
         if view.status is not None:
             return None, view.status.text, None, None
         if view.animals == 0:
             return None, "No animals match, so there are no breeds to chart.", None, None
+        # The counts go to a store for the chart; the caption, a text table and the outcomes show now.
         caption = breed_caption(rescue, view)
         return (
             view.breeds,
@@ -345,8 +363,10 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
     )
     def draw_breed_chart(breeds, selected):
         """Draws the stored breed counts, with the selected animal's breed in crimson and a note saying so."""
+        # Hide the chart when there is nothing to draw.
         if not breeds:
             return breed_figure([]), {"display": "none"}, ""
+        # Find the selected animal's breed among the bars and color only that bar crimson.
         index, note = breed_highlight(breeds, (selected or [None])[0])
         figure = breed_figure(breeds)
         figure.update_traces(
@@ -363,10 +383,12 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
     )
     def update_selection(selected):
         """Fills the selected-animal panel and centers the map on that animal, or says how to pick one."""
+        # The grid allows one selected row; with none selected the panel explains how to pick one.
         row = (selected or [None])[0]
         panel, summary = selected_panel(row)
         if not row:
             return panel, summary, map_figure(None), "The map shows Austin until an animal is selected."
+        # Some records have no coordinates; the map then stays on Austin and says so.
         if not isinstance(row.get("location_lat"), (int, float)):
             return panel, summary, map_figure(None), "No location is on file for this animal."
         return panel, summary, map_figure(row), "Centered on the location the shelter recorded."
@@ -384,12 +406,15 @@ def register_callbacks(app: Dash, provider: ShelterProvider) -> None:
         shelter = shelter_or_none()
         if shelter is None:
             return no_update, "Nothing was downloaded: the database is unavailable."
+        # Export the same filters and sort the grid is showing, not just the visible page.
         query = query or {}
         try:
             text, status = export_view(shelter, rescue, query.get("filterModel"), query.get("sortModel"))
         except DataAccessError:
             provider.reset()
             return no_update, "Nothing was downloaded: the database is unavailable."
+        # No text means nothing matched or the export was refused; the note says which.
         if text is None:
             return no_update, status.text
+        # Otherwise the browser downloads the CSV under a dated file name.
         return dcc.send_string(text, export_filename(rescue)), status.text

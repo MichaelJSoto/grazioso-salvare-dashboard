@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.2
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -41,8 +41,11 @@ from flask import Response, request
 from grazioso.app.callbacks import ShelterProvider, register_callbacks
 from grazioso.app.layout import build_layout
 
+# The stylesheet, scripts and icon Dash serves from the assets folder.
 ASSETS = Path(__file__).resolve().parent / "assets"
 TITLE = "Grazioso Salvare Rescue Finder"
+# The page shell Dash fills in: the {%...%} markers are where Dash puts its own tags. It adds the
+# lang attribute for screen readers and the favicon.
 INDEX = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,17 +64,20 @@ INDEX = """<!DOCTYPE html>
     </body>
 </html>
 """
+# Sent with every response: no content-type guessing, no framing by other sites, and only the
+# origin as the referrer.
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Content-Security-Policy": "frame-ancestors 'none'",
     "Referrer-Policy": "strict-origin-when-cross-origin",
 }
-DEFAULT_HOSTS = "127.0.0.1,localhost,[::1]"
+DEFAULT_HOSTS = "127.0.0.1,localhost,[::1]"  # this machine's own names
 
 
 def allowed_hosts() -> frozenset[str]:
     """Returns the host names the dashboard answers to, from GRAZIOSO_ALLOWED_HOSTS or the default."""
+    # A comma-separated list, compared in lower case, with blank entries ignored.
     names = os.environ.get("GRAZIOSO_ALLOWED_HOSTS", DEFAULT_HOSTS)
     return frozenset(name.strip().lower() for name in names.split(",") if name.strip())
 
@@ -79,6 +85,7 @@ def allowed_hosts() -> frozenset[str]:
 def host_name(host: str) -> str:
     """Returns the Host header without its port ("localhost:8050" gives "localhost"); IPv6 keeps brackets."""
     host = host.strip().lower()
+    # An IPv6 address is written in brackets and contains colons, so cut after the closing bracket.
     if host.startswith("["):
         return host[: host.find("]") + 1]
     return host.split(":", 1)[0]
@@ -86,6 +93,8 @@ def host_name(host: str) -> str:
 
 def create_app(provider: ShelterProvider | None = None) -> Dash:
     """Builds the dashboard; `provider` supplies the database connection (the real one by default)."""
+    # The Dash app: page title, no "Updating..." title flicker, our assets and page shell, and a
+    # viewport tag so phones lay the page out at their own width.
     app = Dash(
         __name__,
         title=TITLE,
@@ -94,6 +103,7 @@ def create_app(provider: ShelterProvider | None = None) -> Dash:
         index_string=INDEX,
         meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
     )
+    # The page, the callbacks behind it, and the host allowlist read once at start-up.
     app.layout = build_layout()
     register_callbacks(app, provider or ShelterProvider())
     trusted = allowed_hosts()
@@ -108,6 +118,7 @@ def create_app(provider: ShelterProvider | None = None) -> Dash:
     @app.server.after_request
     def add_security_headers(response):
         """Adds the security headers to every response the dashboard sends."""
+        # setdefault keeps any header a response already set for itself.
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response

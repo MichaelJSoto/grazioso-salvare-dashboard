@@ -28,6 +28,7 @@ Usage:
 
 from __future__ import annotations
 
+# Standard library: command-line parsing, password generation, timing and paths.
 import argparse
 import contextlib
 import logging
@@ -38,6 +39,7 @@ import sys
 import time
 from pathlib import Path
 
+# The MongoDB driver, then this package's own modules.
 from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import AutoReconnect, ConnectionFailure, OperationFailure, PyMongoError
@@ -49,6 +51,7 @@ from grazioso.logs import configure_logging, register_secret
 
 LOG = logging.getLogger(__name__)
 
+# The account names this tool creates, one per job.
 OWNER_USER = "grazioso_owner"
 WRITER_USER = "grazioso_writer"
 DASHBOARD_USER = "grazioso_dashboard"
@@ -305,12 +308,15 @@ def bootstrap(env_file: Path) -> None:
     the server down. It keeps no role that reads or writes animal records, and the dashboard
     never uses it.
     """
+    # Where the server is and which two databases the owner will manage: the shelter's and the tests'.
     host = os.environ.get(f"{PREFIX}MONGO_HOST", "127.0.0.1")
     port = int(os.environ.get(f"{PREFIX}MONGO_PORT", "27018"))
     databases = [
         os.environ.get(f"{PREFIX}DATABASE", "aac"),
         os.environ.get(f"{PREFIX}TEST_DATABASE", "aac_test"),
     ]
+    # A server that already has an administrator logs in as it; a brand-new one uses the
+    # localhost exception, which allows one unauthenticated connection to create the first user.
     root_user = os.environ.get(f"{PREFIX}ROOT_USER")
     if root_user:
         client = MongoClient(
@@ -348,6 +354,7 @@ def bootstrap(env_file: Path) -> None:
     with owner:
         # updateUser replaces the whole role list, so userAdminAnyDatabase is gone after this call.
         owner.admin.command("updateUser", OWNER_USER, roles=roles)
+    # Save the owner's login to .env, and into this process so later steps can use it at once.
     write_env(
         env_file,
         {
@@ -365,9 +372,11 @@ def bootstrap(env_file: Path) -> None:
 
 def setup(env_file: Path) -> None:
     """Provisions the shelter database with the owner account and saves the new logins."""
+    # Log in as the owner, create the collections, validators, indexes and the other accounts.
     owner = load_settings("owner")
     with connect(owner) as client:
         accounts = provision(client, owner.database)
+    # Each new account's user name and password become two lines in .env.
     updates = {}
     for role, (user, password) in accounts.items():
         updates[f"{PREFIX}{role.upper()}_USER"] = user
@@ -400,15 +409,18 @@ def stop() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Runs one administration command and returns the process exit code."""
+    # One positional command, plus where .env lives and how long `wait` keeps trying.
     parser = argparse.ArgumentParser(prog="python -m grazioso.admin", description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["bootstrap", "setup", "reset", "stop", "wait"])
     parser.add_argument(
         "--env-file", type=Path, default=Path(os.environ.get(f"{PREFIX}ENV_FILE", DEFAULT_ENV_FILE))
     )
     parser.add_argument("--timeout", type=float, default=60, help="seconds `wait` keeps trying")
+    # Set up logging (which hides any registered secret), then read the saved logins from .env.
     args = parser.parse_args(argv)
     configure_logging()
     load_env_file(args.env_file)
+    # Run the chosen command; `wait` polls the server until it answers or the timeout passes.
     try:
         if args.command == "bootstrap":
             bootstrap(args.env_file)
@@ -424,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
                 int(os.environ.get(f"{PREFIX}MONGO_PORT", "27018")),
                 args.timeout,
             )
+    # Any expected failure becomes one log line and exit code 1, not a traceback.
     except (GraziosoError, ConfigError, PyMongoError) as exc:
         LOG.error("%s failed: %s", args.command, exc)
         return 1
