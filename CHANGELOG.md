@@ -3,6 +3,18 @@
 Each version is one pull request. Finding IDs (D1 to D12) refer to my CS 499 code review of the
 CS 340 project.
 
+## 2.5.3 (comment review)
+
+A review of every comment in `src/`, `scripts/` and `tests/`, for a reader new to MongoDB.
+
+- Short inline comments on the lines a reader new to MongoDB would not follow: the custom roles
+  and the owner's narrow roles, the allowlist query builder, the `$jsonSchema` validators, the
+  atomic counter, the index keys and the aggregation stages, and the driver calls around them.
+  File headers and docstrings are unchanged apart from their version lines.
+- `tests/test_secrets.py` no longer builds the old CS 340 lab password from two pieces in plain
+  view. It keeps only the password's SHA-256 digest and flags any word in a scanned file that
+  hashes to it. The planted-sample test uses a made-up value. 254 tests.
+
 ## 2.5.2 (security review)
 
 A review of the finished enhancement, looking for problems it had added, found four:

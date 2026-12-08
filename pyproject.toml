@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grazioso-salvare-dashboard"
-version = "2.5.2"
+version = "2.5.3"
 description = "A secured, validated and indexed MongoDB back end and dashboard for Grazioso Salvare."
 readme = "README.md"
 requires-python = ">=3.12"
