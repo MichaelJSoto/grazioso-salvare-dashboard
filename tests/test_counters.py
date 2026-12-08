@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -35,6 +35,7 @@ PER_THREAD = 15
 
 def test_concurrent_creates_get_unique_consecutive_numbers(writer_shelter, accounts):
     """8 threads creating 15 records each get 120 different numbers with no gaps."""
+    # Taking one number shows where the counter stands; the threads' numbers must follow it.
     start = counters.next_rec_num(writer_shelter.database) + 1
 
     def create_batch(thread: int) -> list[int]:

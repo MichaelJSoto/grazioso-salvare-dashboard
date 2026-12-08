@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -84,6 +84,8 @@ def _condition(column: str, entry: object) -> object:
         if kind_of_filter not in DATE_TYPES:
             raise InvalidQueryError(f"{FIELDS[column].label} cannot be filtered that way.")
         start = _day(entry.get("dateFrom"), column)
+        # Dates are stored with a time of day, so "on a date" means from that midnight up to,
+        # but not including, the next one.
         if kind_of_filter == "equals":
             return {"$gte": start, "$lt": start + timedelta(days=1)}
         if kind_of_filter == "lessThan":

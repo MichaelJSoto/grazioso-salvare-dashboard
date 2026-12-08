@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.1
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -111,6 +111,7 @@ def index_sizes(owner: MongoClient) -> dict[str, int]:
     hostManager role allows it.
     """
     owner.admin.command("fsync")
+    # $collStats is a pipeline stage that reports the collection's storage sizes, not its records.
     (stats,) = owner[DATABASE]["animals"].aggregate([{"$collStats": {"storageStats": {}}}])
     return {name: int(size) for name, size in stats["storageStats"]["indexSizes"].items()}
 
@@ -258,6 +259,8 @@ def measure_reference() -> dict[str, Any]:
         "--dbpath",
         str(folder),
     ]
+    # No config file, so MongoDB's default settings apply, server-side JavaScript included, which
+    # the $where measurement needs. The data folder is a temporary one.
     server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
     results: dict[str, Any] = {}
     try:

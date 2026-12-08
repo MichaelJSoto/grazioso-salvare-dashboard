@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -31,7 +31,11 @@ from typing import Any
 from grazioso.errors import InvalidQueryError
 from grazioso.fields import FIELDS, STRING, accepts, breed_tokens
 
+# Comparison operators only: equal, not equal, one of a list, and the four range checks.
+# Anything that runs code ($where, $function), evaluates an expression ($expr) or joins clauses
+# ($or) is left off, so it is refused.
 OPERATORS = frozenset({"$eq", "$ne", "$in", "$gt", "$gte", "$lt", "$lte"})
+# Size caps, so one request cannot build a query big enough to slow the server down.
 MAX_CONDITIONS = 12
 MAX_LIST = 50
 MAX_CONTAINS = 50
@@ -51,11 +55,13 @@ class Contains:
 
     def to_mongo(self) -> dict[str, str]:
         """Returns the $regex condition for the escaped text."""
+        # "i" makes the match ignore upper and lower case; the pattern itself is only escaped text.
         return {"$regex": re.escape(self.text), "$options": "i"}
 
 
 def _field(name: object) -> str:
     """Returns `name` if it is a known field, or raises InvalidQueryError naming the problem."""
+    # No field name starts with "$", so a top-level operator such as $where or $or stops here.
     if not isinstance(name, str) or name not in FIELDS:
         shown = name if isinstance(name, str) and len(name) <= 40 else type(name).__name__
         raise InvalidQueryError(f"Unknown field {shown!r}; filters may use only the documented fields.")
@@ -78,11 +84,14 @@ def _condition(name: str, condition: object) -> object:
         if FIELDS[name].kind != STRING or not condition.text or len(condition.text) > MAX_CONTAINS:
             raise InvalidQueryError(f"Text search on {name} needs 1 to {MAX_CONTAINS} characters of text.")
         return condition.to_mongo()
+    # A plain value means "equals", as in {"sex_upon_outcome": "Intact Male"}.
     if not isinstance(condition, dict):
         return _value(name, condition)
     if not condition:
         raise InvalidQueryError(f"The condition on {name} is empty.")
     checked: dict[str, object] = {}
+    # An operator document, such as {"$gte": 26, "$lte": 156}: each operator must be on the
+    # list and each operand must have the field's type.
     for operator, operand in condition.items():
         if operator not in OPERATORS:
             shown = operator if isinstance(operator, str) and len(operator) <= 20 else "that operator"
@@ -110,6 +119,7 @@ def build_query(filters: object) -> dict[str, object]:
         raise InvalidQueryError(f"Filters must be a dictionary, not {type(filters).__name__}.")
     if len(filters) > MAX_CONDITIONS:
         raise InvalidQueryError(f"A filter may hold at most {MAX_CONDITIONS} conditions.")
+    # The filter is rebuilt from checked parts, so nothing from the caller reaches MongoDB unread.
     return {_field(name): _condition(name, condition) for name, condition in filters.items()}
 
 
@@ -121,8 +131,10 @@ def check_projection(projection: object) -> dict[str, int] | None:
         raise InvalidQueryError("A projection must be a non-empty dictionary, or None for whole records.")
     checked = {}
     for name, flag in projection.items():
+        # _id is MongoDB's own key on every record, so it may be named here to leave it out.
         if name != "_id":
             _field(name)
+        # 1 includes the field in the results and 0 leaves it out.
         if flag not in (0, 1) or isinstance(flag, float):
             raise InvalidQueryError(f"Projection values must be 0 or 1, not {flag!r}.")
         checked[name] = int(flag)
@@ -137,6 +149,7 @@ def check_sort(sort: object) -> list[tuple[str, int]] | None:
         raise InvalidQueryError("Sort must be a list of one to three (field, direction) pairs.")
     checked = []
     for item in sort:
+        # 1 sorts from low to high and -1 from high to low.
         if not isinstance(item, (tuple, list)) or len(item) != 2 or item[1] not in (1, -1):
             raise InvalidQueryError("Each sort entry must be (field, 1) or (field, -1).")
         checked.append((_field(item[0]), int(item[1])))
@@ -155,6 +168,7 @@ def build_update(changes: object) -> dict[str, dict[str, Any]]:
     if not isinstance(changes, dict) or not changes:
         raise InvalidQueryError("A change must be a non-empty dictionary.")
     operators = [key for key in changes if isinstance(key, str) and key.startswith("$")]
+    # $set writes the listed fields and leaves every other field of the record as it was.
     if not operators:
         changes = {"$set": changes}
     elif len(operators) != len(changes):
@@ -169,6 +183,7 @@ def build_update(changes: object) -> dict[str, dict[str, Any]]:
                 raise InvalidQueryError(f"{name} identifies the record and cannot be changed.")
             if operator == "$unset" and not spec.optional:
                 raise InvalidQueryError(f"{name} is required and cannot be removed.")
+            # $unset removes the field and ignores the value it is given; "" is the usual filler.
             update.setdefault(operator, {})[name] = "" if operator == "$unset" else _value(name, value)
     # A new breed means new breed parts; deriving them here keeps the indexed field in step.
     if "breed" in update.get("$set", {}):

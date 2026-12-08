@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -108,7 +108,10 @@ def rescue_filter(key: str) -> dict[str, Any]:
         # mistake from ever reaching the client as a candidate.
         "animal_type": "Dog",
         "sex_upon_outcome": profile.sex,
+        # breed_tokens is a list, and $in matches when any of its parts is one of these breeds,
+        # so a "Labrador Retriever Mix" counts for water rescue.
         "breed_tokens": {"$in": list(profile.breeds)},
+        # $gte and $lte together make an inclusive range: from min_weeks to max_weeks.
         "age_upon_outcome_in_weeks": {"$gte": profile.min_weeks, "$lte": profile.max_weeks},
     }
 

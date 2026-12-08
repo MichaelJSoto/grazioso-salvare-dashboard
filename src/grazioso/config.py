@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -151,6 +151,7 @@ def build_uri(settings: DbSettings) -> str:
     """
     user = quote_plus(settings.username)
     password = quote_plus(settings.password)
+    # authSource names the database the account was created in, which is where it logs in.
     return (
         f"mongodb://{user}:{password}@{settings.host}:{settings.port}/"
         f"?authSource={settings.auth_source}&authMechanism=SCRAM-SHA-256"
@@ -173,10 +174,13 @@ def connect(settings: DbSettings) -> MongoClient:
         build_uri(settings),
         serverSelectionTimeoutMS=settings.server_timeout_ms,
         connectTimeoutMS=settings.server_timeout_ms,
+        # The name appears in the server's log, so an administrator can tell which program connected.
         appname="grazioso-dashboard",
+        # Dates come back marked as UTC, the time zone MongoDB stores them in.
         tz_aware=True,
     )
     try:
+        # ping is the lightest command there is; sending it makes the client connect and log in now.
         client.admin.command("ping")
     except OperationFailure as exc:
         client.close()

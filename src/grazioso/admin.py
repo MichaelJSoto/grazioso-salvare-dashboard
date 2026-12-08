@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -111,12 +111,14 @@ def upsert_user(db: Database, user: str, password: str, roles: list[dict]) -> No
     the owner's rights on this database.
     """
     try:
+        # The server stores only a salted SCRAM-SHA-256 hash of the password, never the password.
         db.command("createUser", user, pwd=password, roles=roles, mechanisms=["SCRAM-SHA-256"])
         return
     except OperationFailure as exc:
         if exc.code != USER_EXISTS:
             raise
     db.command("updateUser", user, pwd=password, mechanisms=["SCRAM-SHA-256"])
+    # usersInfo reports the roles the account holds now, as {"role": ..., "db": ...} pairs.
     current = db.command("usersInfo", user)["users"][0]["roles"]
     wanted = {(r["role"], r["db"]) for r in roles}
     have = {(r["role"], r["db"]) for r in current}
@@ -137,16 +139,23 @@ def role_privileges(database: str) -> dict[str, list[dict]]:
     the next record number from the counter, and append to the audit log, but cannot read, edit
     or delete an audit entry; auditReader, given to the owner, can only read the audit log.
     """
+    # A privilege pairs a resource (one collection in one database) with the actions allowed on
+    # it. An action not listed is refused by the server, whatever the program asks for.
     animals = {"db": database, "collection": "animals"}
     audit_log = {"db": database, "collection": audit.COLLECTION}
     counter = {"db": database, "collection": counters.COLLECTION}
     return {
+        # The dashboard. "find" is the action behind every query, count and aggregation.
         "shelterReader": [{"resource": animals, "actions": ["find"]}],
+        # The import tool and any program that edits records. "remove" is MongoDB's name for delete.
         "shelterWriter": [
             {"resource": animals, "actions": ["find", "insert", "update", "remove"]},
+            # update runs the counter's $inc; insert lets upsert create the counter on first use.
             {"resource": counter, "actions": ["find", "insert", "update"]},
+            # Insert only: the writer adds audit entries but can never read, edit or delete one.
             {"resource": audit_log, "actions": ["insert"]},
         ],
+        # Granted to the owner, so an administrator can review the log without touching records.
         "auditReader": [{"resource": audit_log, "actions": ["find"]}],
     }
 
@@ -168,11 +177,13 @@ def upsert_role(db: Database, role: str, privileges: list[dict]) -> None:
     accounts again right after, so no account is left without one.
     """
     try:
+        # roles=[] means the role inherits nothing: it holds only the privileges listed.
         db.command("createRole", role, privileges=privileges, roles=[])
         return
     except OperationFailure as exc:
         if exc.code != ROLE_EXISTS:
             raise
+    # showPrivileges makes the server list what the role actually allows, so it can be compared.
     current = db.command("rolesInfo", role, showPrivileges=True)["roles"][0]["privileges"]
     if _privilege_set(current) != _privilege_set(privileges):
         db.command("dropRole", role)
@@ -193,6 +204,7 @@ def ensure_collection(db: Database, name: str, validator: dict | None = None) ->
     if name not in db.list_collection_names():
         db.create_collection(name, **options)
     elif validator:
+        # collMod changes an existing collection's options, here its validator, and keeps its data.
         db.command("collMod", name, **options)
 
 
@@ -210,6 +222,8 @@ def prepare_database(client: MongoClient, database: str) -> None:
     indexes.ensure_indexes(db)
     for role, privileges in role_privileges(database).items():
         upsert_role(db, role, privileges)
+    # The owner account was created in the admin database, so the grant runs there and names the
+    # database the role belongs to.
     client.admin.command("grantRolesToUser", OWNER_USER, roles=[{"role": "auditReader", "db": database}])
 
 
@@ -250,6 +264,8 @@ def reset_data(client: MongoClient, database: str) -> None:
 def teardown(client: MongoClient, database: str) -> None:
     """Removes every user, role and document from `database`; the tests use it on their scratch database."""
     db = client[database]
+    # Dropping a database removes its collections but not the accounts and roles defined on it,
+    # so those are dropped first.
     db.command("dropAllUsersFromDatabase")
     db.command("dropAllRolesFromDatabase")
     client.drop_database(database)
@@ -257,6 +273,7 @@ def teardown(client: MongoClient, database: str) -> None:
 
 def _plain_client(host: str, port: int, timeout_ms: int = 3000) -> MongoClient:
     """Returns a client with no login, for ping and for the localhost exception."""
+    # directConnection talks to this one server instead of looking for other members of a cluster.
     return MongoClient(host, port, serverSelectionTimeoutMS=timeout_ms, directConnection=True)
 
 
@@ -306,9 +323,13 @@ def bootstrap(env_file: Path) -> None:
         )
     else:
         client = _plain_client(host, port)
+    # userAdmin manages accounts and roles and dbAdmin manages collections, validators and
+    # indexes; neither one reads or writes animal records.
     roles = [{"role": role, "db": db} for db in databases for role in ("userAdmin", "dbAdmin")]
+    # hostManager covers server-wide commands such as shutdown (for `stop`) and fsync.
     roles.append({"role": "hostManager", "db": "admin"})
     password = generate_password()
+    # The only kind of role the localhost exception accepts; it is replaced right after login.
     first_role = [{"role": "userAdminAnyDatabase", "db": "admin"}]
     with client:
         try:
@@ -320,10 +341,12 @@ def bootstrap(env_file: Path) -> None:
                 "The owner account could not be created. The server already has users, so the "
                 f"localhost exception is closed; bootstrap runs once, on a new server ({exc.code})."
             ) from exc
+    # authSource names the database the account was created in, which is where it must log in.
     owner = MongoClient(
         host, port, username=OWNER_USER, password=password, authSource="admin", serverSelectionTimeoutMS=5000
     )
     with owner:
+        # updateUser replaces the whole role list, so userAdminAnyDatabase is gone after this call.
         owner.admin.command("updateUser", OWNER_USER, roles=roles)
     write_env(
         env_file,
