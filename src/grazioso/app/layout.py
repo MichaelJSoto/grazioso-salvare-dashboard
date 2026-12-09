@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -140,19 +140,25 @@ def build_grid() -> dag.AgGrid:
     return dag.AgGrid(
         id="animals-grid",
         columnDefs=column_defs(),
+        # Every column can be sorted, resized and filtered from a box under its header.
         defaultColDef={"sortable": True, "resizable": True, "floatingFilter": True, "flex": 1},
+        # Infinite row model: the grid asks the server for one block of rows at a time.
         rowModelType="infinite",
         getRowId="'' + params.data.rec_num",
         dashGridOptions={
+            # Pages of 10, 25 or 50 rows, each block fetched from the server as it is needed.
             "pagination": True,
             "paginationPageSize": PAGE_SIZE,
             "paginationPageSizeSelector": PAGE_SIZES,
             "cacheBlockSize": PAGE_SIZE,
             "maxBlocksInCache": 20,
+            # One row at a time, by its checkbox or by clicking the row; the checkbox column stays left.
             "rowSelection": {"mode": "singleRow", "checkboxes": True, "enableClickSelection": True},
             "selectionColumnDef": {"pinned": "left", "headerTooltip": "Select an animal"},
+            # The grid grows to fit its rows instead of scrolling inside a fixed box.
             "domLayout": "autoHeight",
             "animateRows": False,
+            # Shift-click a second header to sort by two columns.
             "suppressMultiSort": False,
             "tooltipShowDelay": 400,
             # The grid's own empty message sits under the status line, which already says why
@@ -170,6 +176,7 @@ def build_grid() -> dag.AgGrid:
 
 def build_controls() -> html.Div:
     """Returns the rescue type choices with the profile line, and the download button with its limits."""
+    # Two groups side by side: the rescue type choices on the left, the download on the right.
     return html.Div(
         className="controls",
         children=[
@@ -187,6 +194,7 @@ def build_controls() -> html.Div:
                     html.P(id="profile-note", className="profile-note"),
                 ],
             ),
+            # The download button, the limit stated up front, and a note that is read aloud when it changes.
             html.Div(
                 className="export",
                 children=[

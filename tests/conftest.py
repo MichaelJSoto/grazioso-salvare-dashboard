@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -104,6 +104,7 @@ def settings_for(user: str, password: str) -> DbSettings:
         database=TEST_DB,
         username=user,
         password=password,
+        # provision() creates the test accounts in the scratch database, so they log in there.
         auth_source=TEST_DB,
     )
 
@@ -113,6 +114,8 @@ def writer_shelter(accounts: dict[str, tuple[str, str]]) -> Iterator[AnimalShelt
     """An AnimalShelter logged in as the writer account, with the animals emptied after each test."""
     with AnimalShelter(settings_for(*accounts["writer"])) as shelter:
         yield shelter
+        # An empty filter matches every record; the raw driver call is used because
+        # AnimalShelter.delete() refuses an empty lookup on purpose.
         shelter.collection.delete_many({})
 
 

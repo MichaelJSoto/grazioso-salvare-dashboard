@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -42,6 +42,8 @@ ACTIONS: dict[str, Callable[[Database], object]] = {
     "read audit log": lambda db: db.audit_log.find_one({}),
     "edit audit log": lambda db: db.audit_log.update_one({}, {"$set": {"actor": "someone else"}}),
     "delete audit log": lambda db: db.audit_log.delete_one({}),
+    # The server checks the role before it looks for the collection, so dropping one that does
+    # not exist still tests the right, and nothing real is lost when it is allowed.
     "drop a collection": lambda db: db.command("drop", "probe_collection_that_does_not_exist"),
     "create index": lambda db: db.animals.create_index("color", name="probe_index"),
     "create user": lambda db: db.command("createUser", "probe_user", pwd=generate_password(), roles=[]),
@@ -64,7 +66,7 @@ def allowed(db: Database) -> set[str]:
         try:
             action(db)
         except OperationFailure as exc:
-            if exc.code == 13:
+            if exc.code == 13:  # MongoDB's "Unauthorized" error code
                 continue
         permitted.add(name)
     return permitted

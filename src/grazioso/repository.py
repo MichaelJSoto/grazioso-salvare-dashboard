@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.2
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -167,6 +167,8 @@ class AnimalShelter:
         more than MAX_RESULTS reveals an oversized change without counting the whole collection.
         """
         limit = self.MAX_RESULTS + 1 if many else 1
+        # The projection {"_id": 1, "rec_num": 1} returns only those two fields of each record, and
+        # max_time_ms makes the server itself stop the lookup if it runs past the time limit.
         found = list(
             self.collection.find(query, {"_id": 1, "rec_num": 1}, limit=limit).max_time_ms(
                 self._settings.query_timeout_ms
@@ -251,6 +253,7 @@ class AnimalShelter:
         if not 1 <= limit <= self.MAX_RESULTS or skip < 0:
             raise InvalidRequestError(f"limit must be 1 to {self.MAX_RESULTS} and skip must be 0 or more.")
         with translate_errors("read records"):
+            # find() returns a cursor; nothing is sent to the server until list() reads it below.
             cursor = self.collection.find(mongo_filter, fields, skip=skip, limit=limit)
             if order:
                 cursor = cursor.sort(order)
@@ -272,6 +275,7 @@ class AnimalShelter:
             raise InvalidRequestError("top must be 1 to 50.")
         pipeline = breed_counts_pipeline(build_query(query), top)
         with translate_errors("count breeds"):
+            # A pipeline ending in $facet always returns exactly one document.
             (result,) = self.collection.aggregate(pipeline, maxTimeMS=self._settings.query_timeout_ms)
         totals = result["totals"][0] if result["totals"] else {"breeds": 0, "animals": 0}
         return {"top": result["top"], "breeds": totals["breeds"], "animals": totals["animals"]}
@@ -304,6 +308,8 @@ class AnimalShelter:
             targets = self._targets(mongo_filter, many)
             if not targets:
                 return 0
+            # Changing by _id touches exactly the records found above, even if another record
+            # starts to match the lookup in between.
             result = self.collection.update_many({"_id": {"$in": [doc["_id"] for doc in targets]}}, changes)
         keys = [self._record_key(doc) for doc in targets]
         self._audit("update", keys, result.modified_count, lookup=mongo_filter, changes=changes)
@@ -330,6 +336,7 @@ class AnimalShelter:
             targets = self._targets(mongo_filter, many)
             if not targets:
                 return 0
+            # By _id, as in update(): only the records found above are removed.
             result = self.collection.delete_many({"_id": {"$in": [doc["_id"] for doc in targets]}})
         keys = [self._record_key(doc) for doc in targets]
         self._audit("delete", keys, result.deleted_count, lookup=mongo_filter)

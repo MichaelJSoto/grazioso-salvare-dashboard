@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.1.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -37,10 +37,12 @@ ACTIONS = ("create", "update", "delete")
 MAX_TEXT = 500
 MAX_IDS = 50
 
+# The server refuses any audit entry that does not have this shape, whichever program writes it.
 VALIDATOR = {
     "$jsonSchema": {
         "bsonType": "object",
         "required": ["at", "actor", "action", "target", "count"],
+        # No fields beyond the ones listed below, so an entry cannot smuggle in extra data.
         "additionalProperties": False,
         "properties": {
             "_id": {"bsonType": "objectId"},
@@ -51,6 +53,7 @@ VALIDATOR = {
             "lookup": {"bsonType": "string", "maxLength": MAX_TEXT},
             "changes": {"bsonType": "string", "maxLength": MAX_TEXT},
             "count": {"bsonType": "int", "minimum": 0},
+            # Record numbers, or the _id as text for a record that has no number.
             "ids": {"bsonType": "array", "maxItems": MAX_IDS, "items": {"bsonType": ["int", "string"]}},
         },
     }

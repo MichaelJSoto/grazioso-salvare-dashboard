@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -31,11 +31,13 @@ UNIQUE_INDEX = "rec_num_unique"
 
 def next_rec_num(database: Database) -> int:
     """Returns the next record number, reserved atomically on the server. O(1) per call."""
+    # Finding the counter, adding one and returning the result happen as one step on the server,
+    # so no other caller can read the counter between the read and the add.
     counter = database[COLLECTION].find_one_and_update(
-        {"_id": ANIMALS_KEY},
-        {"$inc": {"seq": 1}},
-        upsert=True,
-        return_document=ReturnDocument.AFTER,
+        {"_id": ANIMALS_KEY},  # one counter document per sequence; this one numbers animals
+        {"$inc": {"seq": 1}},  # the server adds one to seq
+        upsert=True,  # the first call creates the counter, starting at 1
+        return_document=ReturnDocument.AFTER,  # hand back the new value, not the old one
     )
     return int(counter["seq"])
 
@@ -46,4 +48,5 @@ def raise_floor(database: Database, highest: int) -> None:
     $max only ever raises the value, so calling this with an old number can never make the
     counter hand out a number that was already used.
     """
+    # $max writes `highest` only when it is larger than the value already stored.
     database[COLLECTION].update_one({"_id": ANIMALS_KEY}, {"$max": {"seq": int(highest)}}, upsert=True)

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.1
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -28,6 +28,7 @@ Usage:
 
 from __future__ import annotations
 
+# Standard library: timing, statistics, threads and temporary folders for the measurements.
 import argparse
 import importlib.util
 import json
@@ -46,6 +47,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+# The driver, for sizes and version numbers, then the package being measured.
 import bson
 import pymongo
 from pymongo import MongoClient
@@ -111,6 +113,7 @@ def index_sizes(owner: MongoClient) -> dict[str, int]:
     hostManager role allows it.
     """
     owner.admin.command("fsync")
+    # $collStats is a pipeline stage that reports the collection's storage sizes, not its records.
     (stats,) = owner[DATABASE]["animals"].aggregate([{"$collStats": {"storageStats": {}}}])
     return {name: int(size) for name, size in stats["storageStats"]["indexSizes"].items()}
 
@@ -196,12 +199,15 @@ def measure_main(runs: int) -> dict[str, Any]:
         # Aggregation: counting on the server against shipping the records to count them.
         aggregation: dict[str, Any] = {}
         for key in ["reset", *RESCUE_PROFILES]:
+            # Ship every matching record and count breeds in Python, as CS 340 did, then ask the server.
             match = rescue_filter(key)
             shipped = list(dashboard.collection.find(match, CS340_FIELDS))
             counted = Counter(doc["breed"] for doc in shipped)
             server = dashboard.breed_counts(match, top=10)
+            # Both ways must count the same animals, or the comparison means nothing.
             if server["animals"] != sum(counted.values()):
                 raise RuntimeError(f"aggregation and client counts disagree for {key}")
+            # Record the bytes each way moves and the median time of each.
             aggregation[key] = {
                 "records": len(shipped),
                 "client_side_bytes": bson_bytes(shipped),
@@ -258,6 +264,8 @@ def measure_reference() -> dict[str, Any]:
         "--dbpath",
         str(folder),
     ]
+    # No config file, so MongoDB's default settings apply, server-side JavaScript included, which
+    # the $where measurement needs. The data folder is a temporary one.
     server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
     results: dict[str, Any] = {}
     try:
@@ -310,6 +318,7 @@ def measure_reference() -> dict[str, Any]:
                 with lock:
                     created.append(data["rec_num"])
 
+        # Start all eight at once, wait for them, then count how many records share a number.
         threads = [threading.Thread(target=worker, args=(t,)) for t in range(8)]
         for thread in threads:
             thread.start()
@@ -351,6 +360,7 @@ def write_markdown(results: dict[str, Any]) -> str:
     """Renders the results as the tables in docs/evidence/README.md."""
     q = results["queries"]
     imp = results["import"]
+    # The page opens with what was measured, on which versions and machine, then the import.
     lines = [
         "# Evidence",
         "",
@@ -365,7 +375,9 @@ def write_markdown(results: dict[str, Any]) -> str:
         f"{imp['rows_read']:,} rows read, {imp['inserted']:,} inserted, {len(imp['rejected'])} rejected:",
         "",
     ]
+    # One bullet per rejected CSV row, with its line, animal id and reason.
     lines += [f"- line {r['line']} ({r['animal_id']}): {r['reason']}" for r in imp["rejected"]]
+    # The rescue query table: what the server examined in each of the four set-ups.
     header = (
         "| Profile | Returned | CS 340 regex, no index | Exact parts, no index "
         "| CS 340 regex, breed index | Exact parts, rescue_filter index |"
@@ -378,6 +390,7 @@ def write_markdown(results: dict[str, Any]) -> str:
         "|---|---|---|---|---|---|",
     ]
     for row in q.values():
+        # One row per rescue profile: how many it returned, then each set-up's plan.
         cells = [
             row["label"],
             str(row["tokens_indexed"]["returned"]),
@@ -387,6 +400,7 @@ def write_markdown(results: dict[str, Any]) -> str:
             _cell(row["tokens_indexed"]),
         ]
         lines.append("| " + " | ".join(cells) + " |")
+    # The timing table: the CS 340 query against the new one, and whether both found the same animals.
     lines += [
         "",
         "| Profile | CS 340 regex, no index (ms) | Exact parts with index (ms) | Same animals |",
@@ -395,6 +409,7 @@ def write_markdown(results: dict[str, Any]) -> str:
     for row in q.values():
         cells = [row["label"], str(row["ms_cs340_regex_no_index"]), str(row["ms_tokens_indexed"])]
         lines.append("| " + " | ".join([*cells, str(row["same_animals"])]) + " |")
+    # What the indexes cost: slower imports and disk space, the other side of faster reads.
     w = results["write_cost"]
     sizes = ", ".join(f"{k} {v:,} bytes" for k, v in sorted(w["index_bytes"].items()))
     lines += [
@@ -405,6 +420,8 @@ def write_markdown(results: dict[str, Any]) -> str:
         f"- The same import with the three indexes: {w['import_ms_with_indexes']:,} ms.",
         f"- Index sizes: {sizes}.",
     ]
+    # Paging: the records and bytes CS 340 sent at start-up against one page now, then the
+    # aggregation table header.
     p = results["paging"]
     lines += [
         "",
@@ -420,6 +437,7 @@ def write_markdown(results: dict[str, Any]) -> str:
         "| Shipping (ms) | Aggregation (ms) |",
         "|---|---|---|---|---|---|",
     ]
+    # One row per view: shipping every record to count in Python against counting on the server.
     for key, row in results["aggregation"].items():
         label = "All animals" if key == "reset" else q[key]["label"]
         cells = [
@@ -431,6 +449,7 @@ def write_markdown(results: dict[str, Any]) -> str:
         lines.append(
             "| " + " | ".join([*cells, str(row["ms_client_side"]), str(row["ms_server_side"])]) + " |"
         )
+    # The outage: the new layer raises an error where CS 340 returned an empty list.
     new = results["outage_new"]
     lines += [
         "",
@@ -438,6 +457,8 @@ def write_markdown(results: dict[str, Any]) -> str:
         "",
         f"- New data layer: {new['raised']} after {new['seconds']} s.",
     ]
+    # The reference part runs only when asked for: the CS 340 module's injection, race and
+    # connection-string results on a throwaway server.
     ref = results.get("reference")
     if ref:
         old, where, race = ref["outage_cs340"], ref["where_injection"], ref["race"]

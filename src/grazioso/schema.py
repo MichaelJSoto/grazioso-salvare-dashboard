@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -45,9 +45,14 @@ OUTCOME_TYPES = [
 # leaves room for an old parrot without letting a typo such as 10,770 through.
 MAX_AGE_WEEKS = 1560
 
+# BSON is the format MongoDB stores records in; these are its type names. "double" is a decimal
+# number, and a whole number stored as "int" is accepted wherever a number is.
 _BSON = {STRING: "string", INT: "int", NUMBER: ["double", "int"], DATE: "date"}
+# Rules beyond type and length: minimum and maximum for numbers, pattern (a regular expression
+# the whole value must match) for text, and enum for a fixed list of allowed values.
 _EXTRA_RULES: dict[str, dict[str, Any]] = {
     "rec_num": {"minimum": 1},
+    # "A" and exactly six digits, the shelter's own ID format.
     "animal_id": {"pattern": "^A[0-9]{6}$"},
     "animal_type": {"enum": ANIMAL_TYPES},
     "sex_upon_outcome": {"enum": SEXES},
@@ -66,6 +71,8 @@ def _property(name: str) -> dict[str, Any]:
     if spec.kind == STRING:
         rule["maxLength"] = spec.max_length
     rule.update(_EXTRA_RULES.get(name, {}))
+    # A list field such as breed_tokens: the rule applies to each item, and the list itself must
+    # hold one to four items.
     if spec.many:
         return {
             "bsonType": "array",
@@ -81,10 +88,15 @@ def animals_validator() -> dict[str, Any]:
     """Returns the full validator: the schema, plus the birth-before-outcome rule."""
     schema = {
         "bsonType": "object",
+        # Every field that is not optional must be present.
         "required": sorted(name for name, spec in FIELDS.items() if not spec.optional),
+        # Refuses any field not listed under properties, so a misspelled field cannot be saved.
         "additionalProperties": False,
+        # MongoDB adds _id to every record, so it has to be listed or every record would fail.
         "properties": {"_id": {"bsonType": "objectId"}} | {name: _property(name) for name in FIELDS},
     }
+    # $jsonSchema checks one field at a time. $expr can compare two fields of the same record, so
+    # it carries the birth-before-outcome rule; "$date_of_birth" means that field's value.
     return {"$and": [{"$jsonSchema": schema}, {"$expr": {"$lte": ["$date_of_birth", "$datetime"]}}]}
 
 

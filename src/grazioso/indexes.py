@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.4.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -27,16 +27,24 @@ from pymongo.database import Database
 
 from grazioso.counters import UNIQUE_INDEX
 
+# Each key is (field, 1). The 1 means ascending order; for exact matches and ranges the direction
+# makes no difference, so every key uses 1.
 INDEXES: dict[str, dict] = {
+    # A compound index: one sorted list of all four fields, in this order. The rescue queries use
+    # all four; MongoDB could also use it for a query on just the first field, or the first two.
     "rescue_filter": {
         "keys": [
-            ("animal_type", 1),
-            ("sex_upon_outcome", 1),
+            ("animal_type", 1),  # exact match: "Dog"
+            ("sex_upon_outcome", 1),  # exact match: the profile's sex
+            # $in on the breed parts. breed_tokens holds a list, so MongoDB stores one index entry
+            # per part (a multikey index) and a mix is found under each of its breeds.
             ("breed_tokens", 1),
-            ("age_upon_outcome_in_weeks", 1),
+            ("age_upon_outcome_in_weeks", 1),  # the age range comes last
         ],
     },
+    # unique=True makes the server refuse a second record with the same number.
     UNIQUE_INDEX: {"keys": [("rec_num", 1)], "unique": True},
+    # Staff looking up one animal by its shelter ID.
     "animal_id": {"keys": [("animal_id", 1)]},
 }
 

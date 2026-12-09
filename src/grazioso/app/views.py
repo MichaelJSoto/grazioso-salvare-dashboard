@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 26, 2026
-Version: 2.5.2
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -58,7 +58,7 @@ TABLE_COLUMNS = [
 GRID_COLUMNS = TABLE_COLUMNS[:7]
 # The map needs coordinates for the selected row; they travel with each row but are not columns.
 ROW_FIELDS = [*TABLE_COLUMNS, "location_lat", "location_long"]
-MAX_BLOCK = 100
+MAX_BLOCK = 100  # the most rows the grid may request at once; it asks for 10 to 50
 # A sort on a text field that holds a quantity is answered from the field holding the number.
 SORT_FIELDS = {"age_upon_outcome": "age_upon_outcome_in_weeks"}
 # How the status line words each grid filter type, by kind of column; {0} is the value and {1}
@@ -327,9 +327,12 @@ def table_view(
 ) -> TableView:
     """Returns rows start_row to end_row of the matching records, the total, and the status line."""
     label = profile_label(rescue)
+    # The row range comes from the browser, so it is checked before it reaches the database.
     if not 0 <= start_row < end_row or end_row - start_row > MAX_BLOCK:
         return TableView([], 0, Status("The grid asked for rows it cannot have.", "warning"))
     try:
+        # Build one validated filter from the rescue type and the column filters, count every match,
+        # then read only this page's rows, with only the fields the page needs.
         query = current_filter(rescue, filter_model)
         total = shelter.count(query)
         projection = {**{name: 1 for name in ROW_FIELDS}, "_id": 0}
@@ -340,6 +343,7 @@ def table_view(
         return TableView([], 0, Status(f"That column filter can't be used: {exc}", "warning"))
     except DataAccessError as exc:
         return TableView([], 0, failure_status(exc))
+    # The status line: why nothing matched, or how many matched and which filters applied.
     if total == 0:
         status = empty_status(rescue, filter_model)
     else:
@@ -355,6 +359,7 @@ def table_view(
 def summary_view(shelter: AnimalShelter, rescue: str, filter_model: dict | None) -> SummaryView:
     """Returns the top breeds and the outcome counts, both computed by aggregation on the server."""
     try:
+        # The same filter as the grid, so the chart and the table always describe the same animals.
         query = current_filter(rescue, filter_model)
         breeds = shelter.breed_counts(query, top=10)
         outcomes = shelter.outcome_counts(query)
@@ -372,6 +377,7 @@ def export_view(
 ) -> tuple[str | None, Status]:
     """Returns the CSV text for the current view (at most MAX_ROWS records) and a status note."""
     try:
+        # The grid's filter and sort, but every column and up to MAX_ROWS records, not one page.
         query = current_filter(rescue, filter_model)
         total = shelter.count(query)
         projection = {**{name: 1 for name in TABLE_COLUMNS}, "_id": 0}
@@ -380,8 +386,10 @@ def export_view(
         return None, Status(f"Nothing was downloaded: {exc}", "warning")
     except DataAccessError:
         return None, Status("Nothing was downloaded: the database is unavailable.", "error")
+    # Column headings are the labels staff see in the grid; to_csv makes every cell formula-safe.
     headings = [FIELDS[name].label for name in TABLE_COLUMNS]
     text = to_csv(records, TABLE_COLUMNS, headings)
+    # Say plainly when the file holds only the first MAX_ROWS of a larger result.
     if total > MAX_ROWS:
         return text, Status(
             f"Downloaded the first {MAX_ROWS:,} of {total:,} records; narrow the filters for the rest."

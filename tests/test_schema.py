@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -51,6 +51,7 @@ def test_validator_covers_every_catalog_field():
 
 def test_rejection_report_is_readable():
     """A nested errInfo tree becomes one sentence naming the field, the rule and the value."""
+    # The shape MongoDB returns when a latitude of 130 breaks the schema's maximum of 90.
     info = {
         "details": {
             "operatorName": "$jsonSchema",
@@ -73,6 +74,7 @@ def test_rejection_report_is_readable():
             ],
         }
     }
+    # All of that becomes one line, and a missing errInfo still gets a plain sentence.
     assert explain_rejection(info) == "location_lat failed maximum (value 130.00)"
     assert explain_rejection(None) == "the record does not match the schema"
 

@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -28,6 +28,7 @@ from grazioso import counters
 from grazioso.errors import GraziosoError
 from grazioso.seed import DEFAULT_CSV, RowError, load_rows, parse_row, seed
 
+# The 16 columns of the shelter's CSV export, in order; the first, unnamed one is the row number.
 HEADER = [
     "",
     "age_upon_outcome",
@@ -46,6 +47,7 @@ HEADER = [
     "location_long",
     "age_upon_outcome_in_weeks",
 ]
+# One valid row, matching HEADER column by column; each test changes only what it is testing.
 GOOD = [
     "1",
     "1 year",
@@ -134,18 +136,22 @@ def test_validator_refusals_are_mapped_to_lines(writer_shelter, tmp_path):
     path = write_csv(
         tmp_path,
         [
+            # Line 2 is good; lines 3 and 4 pass the importer's checks but break the server's
+            # validator; line 5 is good again.
             row(),
             row(**{"": "2", "age_upon_outcome_in_weeks": "-3.5"}),
             row(**{"": "3", "animal_type": "Unicorn"}),
             row(**{"": "4"}),
         ],
     )
+    # Two saved, two refused, each refusal named by its file line and the rule it broke.
     report = seed(writer_shelter.database, path, "grazioso_writer")
     assert (report.rows_read, report.inserted) == (4, 2)
     assert [(item.line, item.reason) for item in report.rejected] == [
         (3, "refused by the database: age_upon_outcome_in_weeks failed minimum (value -3.50)"),
         (4, "refused by the database: animal_type failed enum (value 'Unicorn')"),
     ]
+    # The record-number counter moved past every number the import handed out.
     assert counters.next_rec_num(writer_shelter.database) >= 5
 
 

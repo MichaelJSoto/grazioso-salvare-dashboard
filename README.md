@@ -75,7 +75,7 @@ python -m grazioso.admin bootstrap     # once: creates the owner account, saves 
 python -m grazioso.admin setup         # creates the writer and dashboard accounts in .env
 python -m grazioso.seed                # imports data/aac_shelter_outcomes.csv
 python -m grazioso.app                 # then open http://127.0.0.1:8050
-python -m pytest                       # 252 tests, against the same server
+python -m pytest                       # 254 tests, against the same server
 python -m grazioso.admin stop          # shuts the server down cleanly
 ```
 

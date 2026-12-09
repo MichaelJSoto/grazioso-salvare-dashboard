@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.3.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -162,6 +162,7 @@ def seed(database: Database, path: Path, actor: str) -> SeedReport:
         GraziosoError: The collection already holds records, or the file is unusable.
         PyMongoError: The server failed for a reason other than refusing individual rows.
     """
+    # Reads the count the server keeps for the collection instead of scanning every record.
     existing = database["animals"].estimated_document_count()
     if existing:
         raise GraziosoError(
@@ -172,13 +173,16 @@ def seed(database: Database, path: Path, actor: str) -> SeedReport:
     failed: set[int] = set()
     if documents:
         try:
+            # ordered=False keeps inserting after a refused record instead of stopping at it.
             result = database["animals"].insert_many(documents, ordered=False)
             report.inserted = len(result.inserted_ids)
         except BulkWriteError as exc:
             report.inserted = exc.details.get("nInserted", 0)
+            # Each write error names the position of the refused record in the list sent.
             for error in exc.details.get("writeErrors", []):
                 line, record = records[error["index"]]
                 failed.add(error["index"])
+                # 11000 is MongoDB's duplicate key error, raised here by the unique rec_num index.
                 if error.get("code") == 11000:
                     reason = f"record number {record['rec_num']} appears twice"
                 else:
@@ -189,6 +193,7 @@ def seed(database: Database, path: Path, actor: str) -> SeedReport:
     report.rejected.sort(key=lambda item: item.line)
     saved = [record["rec_num"] for index, record in enumerate(documents) if index not in failed]
     if saved:
+        # The file brings its own record numbers, so the counter must continue after the highest.
         counters.raise_floor(database, max(saved))
         audit.record(
             database,

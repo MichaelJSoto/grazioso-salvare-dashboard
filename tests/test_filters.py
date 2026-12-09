@@ -2,7 +2,7 @@
 
 Programmer: Michael Soto
 Date: November 25, 2026
-Version: 2.5.0
+Version: 2.5.3
 Course: CS 499 Computer Science Capstone, Enhancement Three (databases)
 
 Intent:
@@ -64,22 +64,28 @@ def test_number_filters_are_typed():
 
 def test_date_filters_cover_whole_days():
     """An outcome date of September 26, 2017 matches the whole day; a range includes its last day."""
+    # One day becomes midnight to the next midnight.
     day = {"filterType": "date", "type": "equals", "dateFrom": "2017-09-26 00:00:00", "dateTo": None}
     assert parse({"datetime": day}) == {
         "datetime": {"$gte": datetime(2017, 9, 26), "$lt": datetime(2017, 9, 27)}
     }
+    # A range runs to the end of its last day, so January 31 is included.
     span = {"filterType": "date", "type": "inRange", "dateFrom": "2017-01-01", "dateTo": "2017-01-31"}
     assert parse({"datetime": span}) == {
         "datetime": {"$gte": datetime(2017, 1, 1), "$lt": datetime(2017, 2, 1)}
     }
 
 
+# Requests a hand-edited browser could send. Each name maps to (filter model, words the refusal
+# message must contain).
 HOSTILE = {
+    # Columns and operators the grid never offers.
     "column outside the grid": (
         {"location_lat": {"filterType": "number", "type": "equals", "filter": 30}},
         "cannot be filtered",
     ),
     "operator as a column": ({"$where": text("contains", "x")}, "cannot be filtered"),
+    # Shapes the parser does not take: two conditions at once, or a regular expression.
     "two conditions": (
         {
             "name": {
@@ -91,6 +97,7 @@ HOSTILE = {
         "one filter condition",
     ),
     "regex type": ({"breed": text("regex", ".*")}, "characters of text"),
+    # Values of the wrong type, kind or size for their column.
     "object as text": ({"breed": text("contains", {"$ne": ""})}, "characters of text"),
     "text where a number belongs": (
         {"rec_num": {"filterType": "number", "type": "equals", "filter": "1"}},
